@@ -1,0 +1,8 @@
+// # ooda-frame Root Anchor
+//
+// Logline: Re-exports the ooda-frame core schema, patch, morph, evaluator, renderer, and pin modules.
+// Setup: Pure import anchor for library consumers and test suites; zero ambient authority.
+// Beats:
+//   1. Export core/anchor.oo so callers import a single root capability-free surface.
+
+import "core/anchor.oo";

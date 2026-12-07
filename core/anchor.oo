@@ -1,0 +1,17 @@
+// # ooda-frame Core Anchor
+//
+// Logline: Exposes schema, validation, delta-patch, AI morph, calculator eval, QOI/canvas render, and pin store.
+// Setup: Pure module index with zero top-level side effects.
+// Beats:
+//   1. Provide canonical imports for CLI and test harnesses.
+
+import "core/schema/frame_doc.oo";
+import "core/schema/validate.oo";
+import "core/patch/delta.oo";
+import "core/morph/ai_morph.oo";
+import "core/calc/eval.oo";
+import "core/render/font5x7.oo";
+import "core/render/canvas.oo";
+import "core/render/qoi_dec.oo";
+import "core/render/frame_paint.oo";
+import "core/pin/store.oo";

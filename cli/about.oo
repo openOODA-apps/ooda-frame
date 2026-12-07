@@ -1,0 +1,22 @@
+// # ooda-frame Canonical About Card
+//
+// Logline: Renders human-readable and --json capability metadata for ooda-frame.
+// Setup: Pure printer over package constants; zero filesystem or network authority.
+// Beats:
+//   1. Print canonical Binary, Organization, Summary, Subcommands, and Capabilities fields.
+//   2. Emit machine-readable JSON when --json is requested.
+
+pub fn frame_about_print(is_json: Bool) {
+    if is_json {
+        println("{\"component\":\"ooda-frame\",\"version\":\"0.1.0\",\"organization\":\"openOODA-apps\"," +
+            "\"summary\":\"Universal low-token AI-morphed native viewport with pinnable .oot apps\"," +
+            "\"subcommands\":\"run,render,morph,eval,pin,unpin,pins,about\"," +
+            "\"capabilities\":\"FsRead,FsWrite,Process,Env\"}");
+        return;
+    }
+    println("Binary       : ooda-frame (v0.1.0)");
+    println("Organization : openOODA-apps (https://github.com/openOODA-apps/ooda-frame)");
+    println("Summary      : Universal low-token AI-morphed native viewport with pinnable .oot apps");
+    println("Subcommands  : run,render,morph,eval,pin,unpin,pins,about");
+    println("Capabilities : FsRead,FsWrite,Process,Env");
+}

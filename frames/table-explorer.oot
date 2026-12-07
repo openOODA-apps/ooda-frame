@@ -1,0 +1,6 @@
+title=Table Explorer
+theme=ooda-dark
+layout=split_v
+caps=FsRead
+pane=grid|table|PKG,VER,STATUS;ooda-frame,0.1.0,pinned;ooda-theme,1.2.3,82-qoi;ooda-settings,1.1.3,native|filter
+pane=console|terminal|ooda-frame morph ready (low-token delta mode)|prompt

@@ -1,0 +1,79 @@
+// # ooda-frame Fail-Closed Schema & Capability Validator
+//
+// Logline: Validates FrameDoc layouts, pane kinds, capability ceilings, and path safety before rendering.
+// Setup: Pure validation module over core/schema/frame_doc.oo; zero ambient authority.
+// Beats:
+//   1. Whitelist canonical layouts (single, split_h, split_v, grid) and pane kinds.
+//   2. Refuse privileged capabilities (Sys, Dma, Tpm, Block, Net, Raw) and unknown cap tokens.
+//   3. Reject path traversal (..) in pane sources, titles, and theme slugs.
+
+import "core/schema/frame_doc.oo";
+
+pub fn frame_kind_ok(kind: String) -> Bool {
+    return kind == "terminal" || kind == "table" || kind == "chart" || kind == "image" ||
+        kind == "gpu" || kind == "audio" || kind == "controls" || kind == "calc";
+}
+
+pub fn frame_layout_ok(layout: String) -> Bool {
+    return layout == "single" || layout == "split_h" || layout == "split_v" || layout == "grid";
+}
+
+pub fn frame_cap_ok(caps: String) -> Bool {
+    if str_trim(caps) == "" { return false; }
+    let items: List[String] = str_split(caps, ",");
+    let mut i: Int = 0;
+    while i < list_len(items) {
+        let c: String = str_trim(list_get(items, i));
+        let ok: Bool = c == "FsRead" || c == "FsWrite" || c == "Process" || c == "Env" || c == "None";
+        if !ok { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
+pub fn frame_path_safe(s: String) -> Bool {
+    if str_contains(s, "..") || str_contains(s, "\r") || str_contains(s, "\n") {
+        return false;
+    }
+    return true;
+}
+
+pub fn frame_validate(doc: FrameDoc) -> Result[Bool, String] {
+    if str_trim(doc.title) == "" || !frame_path_safe(doc.title) {
+        return Err("invalid frame title");
+    }
+    if str_trim(doc.theme) == "" || !frame_path_safe(doc.theme) {
+        return Err("invalid frame theme");
+    }
+    if !frame_layout_ok(doc.layout) {
+        return Err("unsupported layout: " + doc.layout);
+    }
+    if !frame_cap_ok(doc.caps) {
+        return Err("refused capability ceiling: " + doc.caps);
+    }
+    let n: Int = list_len(doc.panes);
+    if n < 1 || n > 8 {
+        return Err("pane count out of bounds (1..8)");
+    }
+    let mut seen: List[String] = list_new();
+    let mut i: Int = 0;
+    while i < list_len(doc.panes) {
+        let p: FramePane = list_get(doc.panes, i);
+        if p.id == "" || !frame_path_safe(p.id) || !frame_kind_ok(p.kind) {
+            return Err("invalid pane id or kind: " + p.id + "/" + p.kind);
+        }
+        if !frame_path_safe(p.source) || !frame_path_safe(p.props) {
+            return Err("rejected path or control chars in pane: " + p.id);
+        }
+        let mut j: Int = 0;
+        while j < list_len(seen) {
+            if list_get(seen, j) == p.id {
+                return Err("duplicate pane id: " + p.id);
+            }
+            j = j + 1;
+        }
+        seen = list_push(seen, p.id);
+        i = i + 1;
+    }
+    return Ok(true);
+}

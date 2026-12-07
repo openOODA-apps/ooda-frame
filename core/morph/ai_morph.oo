@@ -1,0 +1,103 @@
+// # ooda-frame Low-Token AI Morph Engine
+//
+// Logline: Morphs FrameDoc on the fly using a compact ~150-token prompt via local AI endpoint or deterministic fallback.
+// Setup: Uses ProcessCap + EnvCap when OODA_FRAME_AI_URL is configured; otherwise applies deterministic local morph rules.
+// Beats:
+//   1. Build a minimal token prompt from serialized FrameDoc and user intent.
+//   2. Query local OpenAI-compatible/ooda-inference HTTP endpoint if OODA_FRAME_AI_URL is set.
+//   3. Apply and validate the resulting delta patch atomically with rollback on error.
+
+import "core/schema/frame_doc.oo";
+import "core/patch/delta.oo";
+
+pub fn morph_build_prompt(doc: FrameDoc, intent: String) -> String {
+    return "Morph this .oot Frame using ONLY ~title/~theme/~layout/+pane/~pane/-pane ops.\n" +
+        "Allowed layouts: single,split_h,split_v,grid. Allowed kinds: terminal,table,chart,image,gpu,audio,controls,calc.\n" +
+        "Current:\n" + frame_serialize(doc) + "Request: " + intent;
+}
+
+pub fn morph_synthesize_local(doc: FrameDoc, intent: String) -> String {
+    let low: String = to_lowercase(intent);
+    let mut patch: String = "";
+    if str_contains(low, "calc") || str_contains(low, "calculator") {
+        patch = patch + "~title Calculator\n~layout split_v\n";
+        if frame_find_pane(doc, "display") < 0 {
+            patch = patch + "+pane display|calc|2048 * 16 + 512|0x8200\n";
+        }
+        if frame_find_pane(doc, "keypad") < 0 {
+            patch = patch + "+pane keypad|controls|7 8 9 / 4 5 6 * 1 2 3 - 0 . = +|eval\n";
+        }
+    }
+    if str_contains(low, "picture") || str_contains(low, "image") || str_contains(low, "photo") {
+        patch = patch + "~title Picture Viewer\n~layout split_h\n";
+        if frame_find_pane(doc, "viewer") < 0 {
+            patch = patch + "+pane viewer|image|/system/share/ooda-theme/assets/tokyo-night-dark.qoi|fit\n";
+        }
+    }
+    if str_contains(low, "chart") || str_contains(low, "telemetry") || str_contains(low, "sparkline") {
+        patch = patch + "~layout split_h\n+pane metrics|chart|42,58,61,74,69,85,91,78|sparkline\n";
+    }
+    if str_contains(low, "table") || str_contains(low, "grid") {
+        patch = patch + "+pane grid|table|Key,Val,Status;fps,60,ok;mem,14M,ok;gpu,dma,ok|filter\n";
+    }
+    if str_contains(low, "audio") || str_contains(low, "sound") {
+        patch = patch + "+pane wave|audio|440Hz sine + pulse scope|48kHz\n";
+    }
+    if str_contains(low, "gpu") || str_contains(low, "shader") {
+        patch = patch + "+pane shader|gpu|plasma-16bit|60fps\n";
+    }
+    if str_contains(low, "dark") {
+        patch = patch + "~theme ooda-dark\n";
+    } else if str_contains(low, "tokyo") {
+        patch = patch + "~theme tokyo-night\n";
+    } else if str_contains(low, "nord") {
+        patch = patch + "~theme nord\n";
+    }
+    if patch == "" {
+        patch = "~title " + doc.title + " · morphed\n+pane note|terminal|" + intent + "|live\n";
+    }
+    return patch;
+}
+
+fn morph_json_esc(s: String) -> String {
+    let mut out: String = "";
+    let mut i: Int = 0;
+    let n: Int = bytes_len(s);
+    while i < n {
+        let b: Int = byte_at(s, i);
+        if b == 10 { out = out + "\\n"; }
+        else if b == 34 { out = out + "'"; }
+        else if b != 13 { out = out + byte_slice(s, i, i + 1); }
+        i = i + 1;
+    }
+    return out;
+}
+
+pub fn frame_morph_apply(
+    proc: &ProcessCap, env: &EnvCap, doc: FrameDoc, intent: String
+) -> Result[FrameDoc, String] {
+    if str_trim(intent) == "" {
+        return Err("empty morph prompt");
+    }
+    let url_r: Result[String, String] = env_get(env, "OODA_FRAME_AI_URL");
+    let ai_url: String = match url_r { Ok(s) => str_trim(s), Err(_) => "" };
+    let mut patch: String = "";
+    if ai_url != "" {
+        let curl_bin: String = match env_get(env, "OODA_CURL") { Ok(s) => str_trim(s), Err(_) => "" };
+        if curl_bin != "" {
+            let prompt: String = morph_build_prompt(doc, intent);
+            let body: String = "{\"model\":\"local\",\"max_tokens\":160,\"prompt\":\"" +
+                morph_json_esc(prompt) + "\"}";
+            let r: Result[String, String] = sys_exec(proc, curl_bin, "-fsS", "--max-time", "8",
+                "-H", "Content-Type: application/json", "-d", body, ai_url);
+            if r.is_ok() {
+                let out: String = match r { Ok(s) => s, Err(_) => "" };
+                if str_contains(out, "~") || str_contains(out, "+pane") { patch = out; }
+            }
+        }
+    }
+    if patch == "" {
+        patch = morph_synthesize_local(doc, intent);
+    }
+    return frame_apply_patch(doc, patch);
+}

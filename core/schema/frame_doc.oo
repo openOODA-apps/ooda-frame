@@ -1,0 +1,105 @@
+// # ooda-frame Schema & .oot Parser/Serializer
+//
+// Logline: Defines FramePane and FrameDoc structs with lossless .oot parsing and serialization.
+// Setup: Pure data-model module using ooda-standard primitives; zero filesystem or process authority.
+// Beats:
+//   1. Parse compact key=value and pane=id|kind|source|props lines into FrameDoc.
+//   2. Serialize FrameDoc back to canonical .oot text for persistence and AI prompts.
+//   3. Provide pure helper lookups for pane indexing and mutation.
+
+pub type FramePane = struct {
+    id: String,
+    kind: String,
+    source: String,
+    props: String
+};
+
+pub type FrameDoc = struct {
+    title: String,
+    theme: String,
+    layout: String,
+    caps: String,
+    panes: List[FramePane]
+};
+
+pub fn frame_doc_default() -> FrameDoc {
+    let mut panes: List[FramePane] = list_new();
+    panes = list_push(panes, FramePane { id: "main", kind: "terminal", source: "ready", props: "" });
+    return FrameDoc {
+        title: "ooda-frame", theme: "ooda-dark", layout: "single", caps: "FsRead", panes: panes
+    };
+}
+
+pub fn frame_parse_pane(raw: String) -> Result[FramePane, String] {
+    let parts: List[String] = str_split(raw, "|");
+    if list_len(parts) < 3 {
+        return Err("pane requires id|kind|source[|props]");
+    }
+    let id: String = str_trim(list_get(parts, 0));
+    let kind: String = str_trim(list_get(parts, 1));
+    let src: String = str_trim(list_get(parts, 2));
+    let mut props: String = "";
+    if list_len(parts) >= 4 {
+        let mut i: Int = 3;
+        while i < list_len(parts) {
+            props = if props == "" { list_get(parts, i) } else { props + "|" + list_get(parts, i) };
+            i = i + 1;
+        }
+    }
+    return Ok(FramePane { id: id, kind: kind, source: src, props: str_trim(props) });
+}
+
+pub fn frame_parse(src: String) -> Result[FrameDoc, String] {
+    let mut title: String = "ooda-frame";
+    let mut theme: String = "ooda-dark";
+    let mut layout: String = "single";
+    let mut caps: String = "FsRead";
+    let mut panes: List[FramePane] = list_new();
+    let lines: List[String] = str_split(src, "\n");
+    let mut i: Int = 0;
+    while i < list_len(lines) {
+        let ln: String = str_trim(list_get(lines, i));
+        i = i + 1;
+        if ln == "" || str_starts_with(ln, "#") { continue; }
+        let eq: Int = str_index_of(ln, "=");
+        if eq <= 0 { return Err("invalid line in .oot: " + ln); }
+        let k: String = str_trim(str_slice(ln, 0, eq));
+        let v: String = str_trim(str_slice(ln, eq + 1, chars_len(ln)));
+        if k == "title" { title = v; }
+        else if k == "theme" { theme = v; }
+        else if k == "layout" { layout = v; }
+        else if k == "caps" { caps = v; }
+        else if k == "pane" {
+            let pr: Result[FramePane, String] = frame_parse_pane(v);
+            if pr.is_err() { return Err(match pr { Ok(_) => "", Err(e) => e }); }
+            panes = list_push(panes, match pr { Ok(p) => p, Err(_) => FramePane { id: "", kind: "", source: "", props: "" } });
+        } else {
+            return Err("unknown key in .oot: " + k);
+        }
+    }
+    if list_len(panes) == 0 { return Err("frame must define at least one pane"); }
+    return Ok(FrameDoc { title: title, theme: theme, layout: layout, caps: caps, panes: panes });
+}
+
+pub fn frame_serialize(doc: FrameDoc) -> String {
+    let mut out: String = "title=" + doc.title + "\n";
+    out = out + "theme=" + doc.theme + "\n";
+    out = out + "layout=" + doc.layout + "\n";
+    out = out + "caps=" + doc.caps + "\n";
+    let mut i: Int = 0;
+    while i < list_len(doc.panes) {
+        let p: FramePane = list_get(doc.panes, i);
+        out = out + "pane=" + p.id + "|" + p.kind + "|" + p.source + "|" + p.props + "\n";
+        i = i + 1;
+    }
+    return out;
+}
+
+pub fn frame_find_pane(doc: FrameDoc, id: String) -> Int {
+    let mut i: Int = 0;
+    while i < list_len(doc.panes) {
+        if list_get(doc.panes, i).id == id { return i; }
+        i = i + 1;
+    }
+    return 0 - 1;
+}

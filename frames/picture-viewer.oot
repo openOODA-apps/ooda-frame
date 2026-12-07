@@ -1,0 +1,6 @@
+title=Picture Viewer
+theme=ooda-dark
+layout=split_h
+caps=FsRead
+pane=viewer|image|/system/share/ooda-theme/assets/tokyo-night-dark.qoi|fit=contain
+pane=meta|table|PROPERTY,VALUE;FILE,tokyo-night-dark.qoi;RES,640x360;FORMAT,QOI-RGB;THEME,tokyo-night;PACK,82-wallpapers|compact

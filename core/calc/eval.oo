@@ -1,0 +1,108 @@
+// # ooda-frame Expression Evaluator (Calculator Core)
+//
+// Logline: Evaluates integer arithmetic expressions (+, -, *, /, %, parentheses) and formats decimal/hex output.
+// Setup: Pure recursive-descent parser over character indices; zero heap leaks or external dependencies.
+// Beats:
+//   1. Parse terms, factors, unary minus, and nested parentheses with division-by-zero refusal.
+//   2. Format computed results into hexadecimal strings for programmer-calculator display.
+
+fn eval_skip_ws(s: String, pos: Int) -> Int {
+    let mut i: Int = pos;
+    let n: Int = bytes_len(s);
+    while i < n && (byte_at(s, i) == 32 || byte_at(s, i) == 9) { i = i + 1; }
+    return i;
+}
+
+fn eval_parse_num(s: String, pos: Int) -> List[Int] {
+    let mut i: Int = eval_skip_ws(s, pos);
+    let n: Int = bytes_len(s);
+    let mut neg: Bool = false;
+    if i < n && byte_at(s, i) == 45 {
+        neg = true;
+        i = i + 1;
+    }
+    i = eval_skip_ws(s, i);
+    let st: Int = i;
+    let mut v: Int = 0;
+    while i < n && byte_at(s, i) >= 48 && byte_at(s, i) <= 57 {
+        v = v * 10 + (byte_at(s, i) - 48);
+        i = i + 1;
+    }
+    if i == st { return [0, 0, 0]; }
+    if neg { v = 0 - v; }
+    return [1, v, i];
+}
+
+fn eval_factor(s: String, pos: Int) -> List[Int] {
+    let i: Int = eval_skip_ws(s, pos);
+    let n: Int = bytes_len(s);
+    if i < n && byte_at(s, i) == 40 {
+        let inner: List[Int] = eval_expr_at(s, i + 1);
+        if list_get(inner, 0) == 0 { return inner; }
+        let j: Int = eval_skip_ws(s, list_get(inner, 2));
+        if j >= n || byte_at(s, j) != 41 { return [0, 0, 0]; }
+        return [1, list_get(inner, 1), j + 1];
+    }
+    return eval_parse_num(s, i);
+}
+
+fn eval_term(s: String, pos: Int) -> List[Int] {
+    let first: List[Int] = eval_factor(s, pos);
+    if list_get(first, 0) == 0 { return first; }
+    let mut acc: Int = list_get(first, 1);
+    let mut i: Int = eval_skip_ws(s, list_get(first, 2));
+    let n: Int = bytes_len(s);
+    while i < n && (byte_at(s, i) == 42 || byte_at(s, i) == 47 || byte_at(s, i) == 37) {
+        let op: Int = byte_at(s, i);
+        let rhs: List[Int] = eval_factor(s, i + 1);
+        if list_get(rhs, 0) == 0 { return rhs; }
+        let rv: Int = list_get(rhs, 1);
+        if (op == 47 || op == 37) && rv == 0 { return [0, 0, 0]; }
+        if op == 42 { acc = acc * rv; }
+        else if op == 47 { acc = acc / rv; }
+        else { acc = acc % rv; }
+        i = eval_skip_ws(s, list_get(rhs, 2));
+    }
+    return [1, acc, i];
+}
+
+fn eval_expr_at(s: String, pos: Int) -> List[Int] {
+    let first: List[Int] = eval_term(s, pos);
+    if list_get(first, 0) == 0 { return first; }
+    let mut acc: Int = list_get(first, 1);
+    let mut i: Int = eval_skip_ws(s, list_get(first, 2));
+    let n: Int = bytes_len(s);
+    while i < n && (byte_at(s, i) == 43 || byte_at(s, i) == 45) {
+        let op: Int = byte_at(s, i);
+        let rhs: List[Int] = eval_term(s, i + 1);
+        if list_get(rhs, 0) == 0 { return rhs; }
+        let rv: Int = list_get(rhs, 1);
+        if op == 43 { acc = acc + rv; }
+        else { acc = acc - rv; }
+        i = eval_skip_ws(s, list_get(rhs, 2));
+    }
+    return [1, acc, i];
+}
+
+pub fn frame_calc_eval(expr: String) -> Result[Int, String] {
+    if str_trim(expr) == "" { return Err("empty expression"); }
+    let r: List[Int] = eval_expr_at(expr, 0);
+    if list_get(r, 0) == 0 { return Err("invalid expression or division by zero"); }
+    let end_i: Int = eval_skip_ws(expr, list_get(r, 2));
+    if end_i != bytes_len(expr) { return Err("unexpected trailing tokens"); }
+    return Ok(list_get(r, 1));
+}
+
+pub fn frame_to_hex(v: Int) -> String {
+    if v == 0 { return "0x0"; }
+    let neg: Bool = v < 0;
+    let mut n: Int = if neg { 0 - v } else { v };
+    let hex: String = "0123456789abcdef";
+    let mut out: String = "";
+    while n > 0 {
+        let d: Int = n % 16;
+        out = str_slice(hex, d, d + 1) + out;
+        n = n / 16;
+    }
+    return if neg { "-0x" + out } else { "0x" + out };
+}

@@ -1,0 +1,199 @@
+// # ooda-frame CLI Entrypoint
+//
+// Logline: Dispatches render, morph, eval, pin, unpin, pins, about, and version verbs for ooda-frame.
+// Setup: Receives FsReadCap, FsWriteCap, ProcessCap, EnvCap from runtime; fails closed with exit 2 on bad args.
+// Beats:
+//   1. Parse global flags (--help, --version, about) and load/validate .oot Frame definitions.
+//   2. Execute render (PPM output), morph (AI/local delta patch), eval (calc), and pin store commands.
+//   3. Refuse unknown subcommands, invalid flags, and bad paths cleanly.
+
+import "cli/about.oo";
+import "core/schema/frame_doc.oo";
+import "core/schema/validate.oo";
+import "core/morph/ai_morph.oo";
+import "core/calc/eval.oo";
+import "core/render/frame_paint.oo";
+import "core/pin/store.oo";
+
+fn cli_usage() {
+    println("ooda-frame v0.1.0 — AI-morphed universal native viewport");
+    println("usage: ooda-frame <subcommand> [args]");
+    println("  render <file.oot> -o <out.ppm>       render Frame to RGB PPM");
+    println("  morph <file.oot> <prompt> [-o out]   apply low-token AI delta patch");
+    println("  eval <expr>                          evaluate calculator expression");
+    println("  pin <file.oot> [--name <slug>]       pin Frame to DE app menu");
+    println("  unpin <slug>                         remove pinned Frame");
+    println("  pins [--json]                        list pinned Frames");
+    println("  about [--json]                       package & capability card");
+}
+
+fn load_valid_doc(fr: &FsReadCap, path: String) -> Result[FrameDoc, String] {
+    if !frame_path_safe(path) || !path_exists(fr, path) {
+        return Err("cannot read frame file: " + path);
+    }
+    let rr: Result[String, String] = read_file(fr, path);
+    if rr.is_err() {
+        return Err("read error: " + path);
+    }
+    let pr: Result[FrameDoc, String] = frame_parse(match rr { Ok(s) => s, Err(_) => "" });
+    if pr.is_err() {
+        return pr;
+    }
+    let doc: FrameDoc = match pr { Ok(d) => d, Err(_) => frame_doc_default() };
+    let vr: Result[Bool, String] = frame_validate(doc);
+    if vr.is_err() {
+        return Err(match vr { Ok(_) => "", Err(e) => e });
+    }
+    return Ok(doc);
+}
+
+fn cmd_render(fr: &FsReadCap, fw: &FsWriteCap, args: List[String]) -> Int {
+    if list_len(args) != 4 || list_get(args, 2) != "-o" {
+        println("usage: ooda-frame render <file.oot> -o <out.ppm>");
+        return 2;
+    }
+    let dr: Result[FrameDoc, String] = load_valid_doc(fr, list_get(args, 1));
+    if dr.is_err() {
+        let e_msg: String = match dr { Ok(_) => "", Err(e) => e };
+        println("ooda-frame render: " + e_msg);
+        return 2;
+    }
+    let out_p: String = list_get(args, 3);
+    if !frame_path_safe(out_p) {
+        println("ooda-frame render: rejected output path");
+        return 2;
+    }
+    let doc: FrameDoc = match dr { Ok(d) => d, Err(_) => frame_doc_default() };
+    let pr: Result[Bool, String] = frame_paint_to_ppm(fr, fw, doc, out_p);
+    if pr.is_err() {
+        println("ooda-frame render: " + match pr { Ok(_) => "", Err(e) => e });
+        return 1;
+    }
+    println("rendered " + out_p);
+    return 0;
+}
+
+fn cmd_morph(fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap, env: &EnvCap, args: List[String]) -> Int {
+    if list_len(args) < 3 {
+        println("usage: ooda-frame morph <file.oot> <prompt> [-o <out.oot>]");
+        return 2;
+    }
+    let dr: Result[FrameDoc, String] = load_valid_doc(fr, list_get(args, 1));
+    if dr.is_err() {
+        println("ooda-frame morph: " + match dr { Ok(_) => "", Err(e) => e });
+        return 2;
+    }
+    let doc: FrameDoc = match dr { Ok(d) => d, Err(_) => frame_doc_default() };
+    let mr: Result[FrameDoc, String] = frame_morph_apply(proc, env, doc, list_get(args, 2));
+    if mr.is_err() {
+        println("ooda-frame morph: " + match mr { Ok(_) => "", Err(e) => e });
+        return 2;
+    }
+    let out_txt: String = frame_serialize(match mr { Ok(d) => d, Err(_) => doc });
+    if list_len(args) == 5 && list_get(args, 3) == "-o" {
+        let out_p: String = list_get(args, 4);
+        if !frame_path_safe(out_p) || write_file(fw, out_p, out_txt).is_err() {
+            println("ooda-frame morph: failed writing " + out_p);
+            return 2;
+        }
+        println("morphed -> " + out_p);
+        return 0;
+    }
+    println(out_txt);
+    return 0;
+}
+
+fn cmd_pins(fr: &FsReadCap, fw: &FsWriteCap, env: &EnvCap, args: List[String]) -> Int {
+    if list_len(args) == 0 { return 2; }
+    let sub: String = list_get(args, 0);
+    if sub == "pin" {
+        if list_len(args) < 2 {
+            println("usage: ooda-frame pin <file.oot> [--name <slug>]");
+            return 2;
+        }
+        let mut slug: String = "frame";
+        if list_len(args) == 4 && list_get(args, 2) == "--name" { slug = list_get(args, 3); }
+        let dr: Result[FrameDoc, String] = load_valid_doc(fr, list_get(args, 1));
+        if dr.is_err() {
+            println("ooda-frame pin: " + match dr { Ok(_) => "", Err(e) => e });
+            return 2;
+        }
+        let doc: FrameDoc = match dr { Ok(d) => d, Err(_) => frame_doc_default() };
+        let sr: Result[String, String] = pin_save(fr, fw, env, slug, doc);
+        if sr.is_err() {
+            println("ooda-frame pin: " + match sr { Ok(_) => "", Err(e) => e });
+            return 2;
+        }
+        println("pinned " + slug + " -> " + match sr { Ok(p) => p, Err(_) => "" });
+        return 0;
+    }
+    if sub == "unpin" {
+        if list_len(args) != 2 {
+            println("usage: ooda-frame unpin <slug>");
+            return 2;
+        }
+        if pin_remove(fr, fw, env, list_get(args, 1)).is_err() {
+            println("ooda-frame unpin: invalid slug");
+            return 2;
+        }
+        println("unpinned " + list_get(args, 1));
+        return 0;
+    }
+    let rows: List[String] = pin_list(fr, env);
+    let is_json: Bool = list_len(args) == 2 && list_get(args, 1) == "--json";
+    if is_json {
+        let mut j: String = "{\"ok\":true,\"pins\":[";
+        let mut i: Int = 0;
+        while i < list_len(rows) {
+            if i > 0 { j = j + ","; }
+            j = j + "\"" + list_get(rows, i) + "\"";
+            i = i + 1;
+        }
+        println(j + "]}");
+        return 0;
+    }
+    let mut k: Int = 0;
+    while k < list_len(rows) {
+        println(list_get(rows, k));
+        k = k + 1;
+    }
+    return 0;
+}
+
+pub fn main(fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap, env: &EnvCap, args: List[String]) -> Result[Int, String] {
+    if list_len(args) == 0 || list_get(args, 0) == "--help" || list_get(args, 0) == "-h" {
+        cli_usage();
+        return Ok(0);
+    }
+    let sub: String = list_get(args, 0);
+    if sub == "--version" || sub == "version" {
+        println("ooda-frame v0.1.0");
+        return Ok(0);
+    }
+    if sub == "about" {
+        let js: Bool = list_len(args) == 2 && list_get(args, 1) == "--json";
+        if list_len(args) > 2 || (list_len(args) == 2 && !js) { return Ok(2); }
+        frame_about_print(js);
+        return Ok(0);
+    }
+    if sub == "eval" {
+        if list_len(args) != 2 {
+            println("usage: ooda-frame eval <expr>");
+            return Ok(2);
+        }
+        let er: Result[Int, String] = frame_calc_eval(list_get(args, 1));
+        if er.is_err() {
+            println("ooda-frame eval: " + match er { Ok(_) => "", Err(e) => e });
+            return Ok(2);
+        }
+        let v: Int = match er { Ok(n) => n, Err(_) => 0 };
+        println(v.to_string() + " (" + frame_to_hex(v) + ")");
+        return Ok(0);
+    }
+    if sub == "render" { return Ok(cmd_render(fr, fw, args)); }
+    if sub == "morph" { return Ok(cmd_morph(fr, fw, proc, env, args)); }
+    if sub == "pin" || sub == "unpin" || sub == "pins" { return Ok(cmd_pins(fr, fw, env, args)); }
+    println("ooda-frame: unknown subcommand: " + sub);
+    cli_usage();
+    return Ok(2);
+}

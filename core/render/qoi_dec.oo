@@ -1,0 +1,75 @@
+// # ooda-frame Bounded Restricted-QOI Image Decoder
+//
+// Logline: Decodes restricted 3-channel/4-channel QOI assets (`qoif` + 0xFE/0xFF pixels) and blits into FrameCanvas.
+// Setup: Pure decoder over raw byte strings via byte_at; rejects malformed headers or oversized dimensions.
+// Beats:
+//   1. Validate QOI magic (`qoif`), dimensions (1..1920 x 1..1080), and exact byte bounds.
+//   2. Decode raw 0xFE RGB / 0xFF RGBA pixel records into packed 0xRRGGBB pixels.
+//   3. Blit decoded image into a target pane rect using nearest-neighbor scaling.
+
+import "core/render/canvas.oo";
+
+pub type QoiDecoded = struct {
+    w: Int,
+    h: Int,
+    px: List[Int]
+};
+
+fn qoi_u32_be(s: String, off: Int) -> Int {
+    let b0: Int = byte_at(s, off);
+    let b1: Int = byte_at(s, off + 1);
+    let b2: Int = byte_at(s, off + 2);
+    let b3: Int = byte_at(s, off + 3);
+    return ((b0 * 256 + b1) * 256 + b2) * 256 + b3;
+}
+
+pub fn frame_qoi_decode(raw: String) -> Result[QoiDecoded, String] {
+    let blen: Int = bytes_len(raw);
+    if blen < 22 { return Err("qoi too small"); }
+    if byte_at(raw, 0) != 113 || byte_at(raw, 1) != 111 ||
+        byte_at(raw, 2) != 105 || byte_at(raw, 3) != 102 {
+        return Err("bad qoi magic");
+    }
+    let w: Int = qoi_u32_be(raw, 4);
+    let h: Int = qoi_u32_be(raw, 8);
+    if w < 1 || w > 1920 || h < 1 || h > 1080 {
+        return Err("qoi dimensions out of bounds");
+    }
+    let ch: Int = byte_at(raw, 12);
+    if ch != 3 && ch != 4 { return Err("unsupported qoi channels"); }
+    let rec_sz: Int = if ch == 3 { 4 } else { 5 };
+    let npix: Int = w * h;
+    if blen < 14 + npix * rec_sz + 8 {
+        return Err("truncated qoi payload");
+    }
+    let mut px: List[Int] = list_new();
+    let mut pos: Int = 14;
+    let mut i: Int = 0;
+    while i < npix {
+        let tag: Int = byte_at(raw, pos);
+        if tag != 254 && tag != 255 {
+            return Err("non-restricted qoi tag");
+        }
+        let col: Int = (byte_at(raw, pos + 1) * 65536) +
+            (byte_at(raw, pos + 2) * 256) + byte_at(raw, pos + 3);
+        px = list_push(px, col);
+        pos = pos + rec_sz;
+        i = i + 1;
+    }
+    return Ok(QoiDecoded { w: w, h: h, px: px });
+}
+
+pub fn frame_qoi_blit(c: &mut FrameCanvas, img: QoiDecoded, dx: Int, dy: Int, dw: Int, dh: Int) {
+    if dw <= 0 || dh <= 0 || img.w <= 0 || img.h <= 0 { return; }
+    let mut yy: Int = 0;
+    while yy < dh {
+        let sy: Int = (yy * img.h) / dh;
+        let mut xx: Int = 0;
+        while xx < dw {
+            let sx: Int = (xx * img.w) / dw;
+            fc_put(c, dx + xx, dy + yy, list_get(img.px, sy * img.w + sx));
+            xx = xx + 1;
+        }
+        yy = yy + 1;
+    }
+}

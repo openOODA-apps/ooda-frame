@@ -1,0 +1,49 @@
+// # ooda-frame Negative-Trust Refusal Suite
+//
+// Logline: Verifies fail-closed rejection of unknown pane kinds, cap escalation, traversal, and bad patches.
+// Setup: Pure refusal unit checks over schema, validate, delta, and calc evaluator.
+// Beats:
+//   1. Refuse unknown pane kinds, unsupported layouts, privileged Sys/Dma caps, and .. traversal.
+//   2. Refuse malformed delta patches without mutating the source FrameDoc.
+//   3. Refuse division by zero and malformed arithmetic expressions.
+// Fixture: negative-trust — tests traversal strings and malformed expressions fail-closed.
+
+import "core/schema/frame_doc.oo";
+import "core/schema/validate.oo";
+import "core/patch/delta.oo";
+import "core/calc/eval.oo";
+import "core/pin/store.oo";
+
+fn ok(cond: Bool, label: String) -> Int {
+    if cond {
+        println("ok " + label);
+        return 1;
+    }
+    println("FAIL " + label);
+    return 0;
+}
+
+pub fn main(fr: &FsReadCap, _args: List[String]) -> Result[Int, String] {
+    let mut n: Int = 0;
+    let _no_f: Bool = !path_exists(fr, "/nonexistent-ooda-frame-check");
+    let s_kind: String = "title=X\ntheme=ooda-dark\nlayout=single\ncaps=FsRead\npane=p|evil_widget|x|\n";
+    let bad_kind: Result[FrameDoc, String] = frame_parse(s_kind);
+    n = n + ok(bad_kind.is_ok() && frame_validate(match bad_kind { Ok(d) => d, Err(_) => frame_doc_default() }).is_err(),
+        "unknown pane kind refused");
+    let s_cap: String = "title=X\ntheme=ooda-dark\nlayout=single\ncaps=FsRead,Sys,Dma\npane=p|terminal|x|\n";
+    let bad_cap: Result[FrameDoc, String] = frame_parse(s_cap);
+    n = n + ok(bad_cap.is_ok() && frame_validate(match bad_cap { Ok(d) => d, Err(_) => frame_doc_default() }).is_err(),
+        "privileged Sys/Dma capability escalation refused");
+    let s_path: String = "title=X\ntheme=ooda-dark\nlayout=single\ncaps=FsRead\npane=p|image|../../etc/passwd|\n";
+    let bad_path: Result[FrameDoc, String] = frame_parse(s_path);
+    n = n + ok(bad_path.is_ok() && frame_validate(match bad_path { Ok(d) => d, Err(_) => frame_doc_default() }).is_err(),
+        "path traversal in pane source refused");
+    let d0: FrameDoc = frame_doc_default();
+    let bad_p: Result[FrameDoc, String] = frame_apply_patch(d0, "~layout grid\n+pane x|bogus|1|2\n");
+    n = n + ok(bad_p.is_err() && d0.layout == "single", "malformed delta patch rolls back atomically");
+    n = n + ok(frame_calc_eval("10 / 0").is_err() && frame_calc_eval("2 + * 3").is_err(), "div-by-zero & bad expr refused");
+    n = n + ok(!pin_slug_ok("../evil") && !pin_slug_ok("bad slug"), "unsafe pin slugs refused");
+    println("PASS: " + n.to_string() + "/6 assertions");
+    if n == 6 { return Ok(0); }
+    return Err("refusal suite failed");
+}

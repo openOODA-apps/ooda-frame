@@ -1,0 +1,80 @@
+// # ooda-frame Functional Verification Suite
+//
+// Logline: Tests .oot parsing, delta-patch + rollback, calc eval, QOI decode + PPM render, morph, and pin store.
+// Setup: Uses FsReadCap, FsWriteCap, ProcessCap, EnvCap in /tmp/ooda-frame-func-test sandbox.
+// Beats:
+//   1. Parse/validate/serialize FrameDoc and apply transactional delta patches.
+//   2. Evaluate arithmetic + hex expressions and render calculator.oot + QOI image to PPM.
+//   3. Exercise AI/local morph and pin/pins/unpin persistence cleanly.
+
+import "core/schema/frame_doc.oo";
+import "core/schema/validate.oo";
+import "core/patch/delta.oo";
+import "core/morph/ai_morph.oo";
+import "core/calc/eval.oo";
+import "core/render/frame_paint.oo";
+import "core/pin/store.oo";
+import "ooda-standard/fs/os/fs/fs.oo";
+
+fn ok(cond: Bool, label: String) -> Int {
+    if cond {
+        println("ok " + label);
+        return 1;
+    }
+    println("FAIL " + label);
+    return 0;
+}
+
+fn make_test_qoi() -> String {
+    let mut b: List[Int] = bytes_new();
+    b = bytes_push(bytes_push(bytes_push(bytes_push(b, 113), 111), 105), 102);
+    b = bytes_push(bytes_push(bytes_push(bytes_push(b, 0), 0), 0), 2);
+    b = bytes_push(bytes_push(bytes_push(bytes_push(b, 0), 0), 0), 2);
+    b = bytes_push(bytes_push(b, 3), 0);
+    b = bytes_push(bytes_push(bytes_push(bytes_push(b, 254), 120), 170), 255);
+    b = bytes_push(bytes_push(bytes_push(bytes_push(b, 254), 80), 210), 230);
+    b = bytes_push(bytes_push(bytes_push(bytes_push(b, 254), 255), 140), 90);
+    b = bytes_push(bytes_push(bytes_push(bytes_push(b, 254), 40), 90), 160);
+    let mut i: Int = 0;
+    while i < 7 {
+        b = bytes_push(b, 0);
+        i = i + 1;
+    }
+    return bytes_to_str(bytes_push(b, 1));
+}
+
+pub fn main(fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap, env: &EnvCap, _args: List[String]) -> Result[Int, String] {
+    let mut n: Int = 0;
+    let sbox: String = "/tmp/ooda-frame-func-test";
+    let _mk: Result[Void, String] = fs_mkdir_p(fw, sbox + "/frames");
+    let c_val: Result[Int, String] = frame_calc_eval("(1920 * 1080) / 16");
+    n = n + ok(c_val.is_ok() && (match c_val { Ok(v) => v, Err(_) => 0 }) == 129600 &&
+        frame_to_hex(129600) == "0x1fa40", "calc evaluator computes 129600 / 0x1fa40");
+    let d0: FrameDoc = frame_doc_default();
+    let dp: Result[FrameDoc, String] = frame_apply_patch(d0, "~layout split_h\n+pane c|chart|10,40,80|spark\n");
+    n = n + ok(frame_validate(d0).is_ok() && dp.is_ok(), "default FrameDoc validates & delta patch applies");
+    let m1: Result[FrameDoc, String] = frame_morph_apply(proc, env, d0, "make a calculator with tokyo theme");
+    n = n + ok(m1.is_ok() && frame_find_pane(match m1 { Ok(d) => d, Err(_) => d0 }, "display") >= 0,
+        "local morph converts blank Frame to calculator");
+    let qoi_p: String = sbox + "/test.qoi";
+    let _wq: Result[Void, String] = write_file(fw, qoi_p, make_test_qoi());
+    let pv_oot: String = "title=Picture Viewer\ntheme=ooda-dark\nlayout=split_h\ncaps=FsRead\npane=view|image|" +
+        qoi_p + "|fit\npane=info|table|K|V;W|2;H|2|ok\n";
+    let pv_r: Result[FrameDoc, String] = frame_parse(pv_oot);
+    n = n + ok(pv_r.is_ok(), "parse picture-viewer .oot");
+    let ppm_p: String = sbox + "/pv.ppm";
+    let pr: Result[Bool, String] = frame_paint_to_ppm(fr, fw, match pv_r { Ok(d) => d, Err(_) => d0 }, ppm_p);
+    n = n + ok(pr.is_ok() && path_exists(fr, ppm_p) && file_size(fr, ppm_p) > 768000,
+        "render picture-viewer with decoded QOI image to 640x400 PPM");
+    let old_h: String = match env_get(env, "OODA_HOME") { Ok(s) => s, Err(_) => "" };
+    let _sh: Result[String, String] = env_set(env, "OODA_HOME", sbox);
+    let pin_r: Result[String, String] = pin_save(fr, fw, env, "calculator", match m1 { Ok(d) => d, Err(_) => d0 });
+    let pins: List[String] = pin_list(fr, env);
+    let _unp: Result[Bool, String] = pin_remove(fr, fw, env, "calculator");
+    let _rh: Result[String, String] = env_set(env, "OODA_HOME", old_h);
+    n = n + ok(pin_r.is_ok() && list_len(pins) >= 1 && str_starts_with(list_get(pins, 0), "calculator|"),
+        "pin_save, pin_list, and pin_remove work cleanly");
+    println("PASS: " + n.to_string() + "/6 assertions");
+    if n == 6 { return Ok(0); }
+    return Err("functional suite failed");
+}

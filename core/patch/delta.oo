@@ -1,0 +1,99 @@
+// # ooda-frame Low-Token Delta Patch Engine
+//
+// Logline: Applies transactional ~title/~theme/~layout/+pane/~pane/-pane patches with fail-closed rollback.
+// Setup: Pure state transition over FrameDoc + frame_validate; returns Err without mutating caller state on failure.
+// Beats:
+//   1. Parse compact line-oriented delta patches emitted by local AI or CLI.
+//   2. Apply structural pane additions, updates, removals, and layout/theme switches.
+//   3. Validate the final FrameDoc before committing; reject invalid patches atomically.
+
+import "core/schema/frame_doc.oo";
+import "core/schema/validate.oo";
+
+fn delta_replace_pane(panes: List[FramePane], next: FramePane) -> Result[List[FramePane], String] {
+    let mut out: List[FramePane] = list_new();
+    let mut found: Bool = false;
+    let mut i: Int = 0;
+    while i < list_len(panes) {
+        let cur: FramePane = list_get(panes, i);
+        if cur.id == next.id {
+            out = list_push(out, next);
+            found = true;
+        } else {
+            out = list_push(out, cur);
+        }
+        i = i + 1;
+    }
+    if !found { return Err("pane not found for ~pane: " + next.id); }
+    return Ok(out);
+}
+
+fn delta_remove_pane(panes: List[FramePane], id: String) -> Result[List[FramePane], String] {
+    let mut out: List[FramePane] = list_new();
+    let mut found: Bool = false;
+    let mut i: Int = 0;
+    while i < list_len(panes) {
+        let cur: FramePane = list_get(panes, i);
+        if cur.id == id { found = true; }
+        else { out = list_push(out, cur); }
+        i = i + 1;
+    }
+    if !found { return Err("pane not found for -pane: " + id); }
+    return Ok(out);
+}
+
+fn delta_apply_line(doc: FrameDoc, ln: String) -> Result[FrameDoc, String] {
+    if str_starts_with(ln, "~title ") {
+        let v: String = str_trim(str_slice(ln, 7, chars_len(ln)));
+        return Ok(FrameDoc { title: v, theme: doc.theme, layout: doc.layout, caps: doc.caps, panes: doc.panes });
+    }
+    if str_starts_with(ln, "~theme ") {
+        let v: String = str_trim(str_slice(ln, 7, chars_len(ln)));
+        return Ok(FrameDoc { title: doc.title, theme: v, layout: doc.layout, caps: doc.caps, panes: doc.panes });
+    }
+    if str_starts_with(ln, "~layout ") {
+        let v: String = str_trim(str_slice(ln, 8, chars_len(ln)));
+        return Ok(FrameDoc { title: doc.title, theme: doc.theme, layout: v, caps: doc.caps, panes: doc.panes });
+    }
+    if str_starts_with(ln, "+pane ") {
+        let pr: Result[FramePane, String] = frame_parse_pane(str_slice(ln, 6, chars_len(ln)));
+        if pr.is_err() { return Err(match pr { Ok(_) => "", Err(e) => e }); }
+        let p: FramePane = match pr { Ok(x) => x, Err(_) => FramePane { id: "", kind: "", source: "", props: "" } };
+        let next_p: List[FramePane] = list_push(doc.panes, p);
+        return Ok(FrameDoc { title: doc.title, theme: doc.theme, layout: doc.layout, caps: doc.caps, panes: next_p });
+    }
+    if str_starts_with(ln, "~pane ") {
+        let pr: Result[FramePane, String] = frame_parse_pane(str_slice(ln, 6, chars_len(ln)));
+        if pr.is_err() { return Err(match pr { Ok(_) => "", Err(e) => e }); }
+        let p: FramePane = match pr { Ok(x) => x, Err(_) => FramePane { id: "", kind: "", source: "", props: "" } };
+        let rep: Result[List[FramePane], String] = delta_replace_pane(doc.panes, p);
+        if rep.is_err() { return Err(match rep { Ok(_) => "", Err(e) => e }); }
+        let np: List[FramePane] = match rep { Ok(xs) => xs, Err(_) => list_new() };
+        return Ok(FrameDoc { title: doc.title, theme: doc.theme, layout: doc.layout, caps: doc.caps, panes: np });
+    }
+    if str_starts_with(ln, "-pane ") {
+        let id: String = str_trim(str_slice(ln, 6, chars_len(ln)));
+        let rem: Result[List[FramePane], String] = delta_remove_pane(doc.panes, id);
+        if rem.is_err() { return Err(match rem { Ok(_) => "", Err(e) => e }); }
+        let np: List[FramePane] = match rem { Ok(xs) => xs, Err(_) => list_new() };
+        return Ok(FrameDoc { title: doc.title, theme: doc.theme, layout: doc.layout, caps: doc.caps, panes: np });
+    }
+    return Err("unknown delta op: " + ln);
+}
+
+pub fn frame_apply_patch(doc: FrameDoc, patch: String) -> Result[FrameDoc, String] {
+    let mut cur: FrameDoc = doc;
+    let lines: List[String] = str_split(patch, "\n");
+    let mut i: Int = 0;
+    while i < list_len(lines) {
+        let ln: String = str_trim(list_get(lines, i));
+        i = i + 1;
+        if ln == "" || str_starts_with(ln, "#") { continue; }
+        let nxt: Result[FrameDoc, String] = delta_apply_line(cur, ln);
+        if nxt.is_err() { return nxt; }
+        cur = match nxt { Ok(d) => d, Err(_) => cur };
+    }
+    let vr: Result[Bool, String] = frame_validate(cur);
+    if vr.is_err() { return Err(match vr { Ok(_) => "", Err(e) => e }); }
+    return Ok(cur);
+}

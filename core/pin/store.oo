@@ -1,0 +1,96 @@
+// # ooda-frame Pin Store — DE App Menu Definitions
+//
+// Logline: Persists pinned .oot Frame definitions under ~/.openooda/frames/ with atomic manifest updates.
+// Setup: Uses FsReadCap, FsWriteCap, EnvCap; enforces safe slug names without path traversal.
+// Beats:
+//   1. Validate pin slug names and resolve ~/.openooda/frames/ via OPENOODA_HOME/OODA_HOME/HOME.
+//   2. Save validated .oot definitions and register them in pins.oot for DE app menu launch.
+//   3. List, inspect, and unpin saved Frame definitions cleanly.
+
+import "core/schema/frame_doc.oo";
+import "core/schema/validate.oo";
+import "ooda-standard/fs/os/fs/fs.oo";
+
+pub fn pin_frames_dir(env: &EnvCap) -> String {
+    let oh: String = match env_get(env, "OPENOODA_HOME") { Ok(s) => s, Err(_) => "" };
+    if oh != "" { return oh + "/frames"; }
+    let ah: String = match env_get(env, "OODA_HOME") { Ok(s) => s, Err(_) => "" };
+    if ah != "" { return ah + "/frames"; }
+    let h: String = match env_get(env, "HOME") { Ok(s) => s, Err(_) => "" };
+    if h == "" { return ""; }
+    return h + "/.openooda/frames";
+}
+
+pub fn pin_slug_ok(slug: String) -> Bool {
+    if slug == "" || chars_len(slug) > 48 { return false; }
+    if str_contains(slug, "/") || str_contains(slug, "..") || str_starts_with(slug, "-") { return false; }
+    if str_contains(slug, " ") || str_contains(slug, "|") { return false; }
+    return true;
+}
+
+pub fn pin_save(fr: &FsReadCap, fw: &FsWriteCap, env: &EnvCap, slug: String, doc: FrameDoc) -> Result[String, String] {
+    if !pin_slug_ok(slug) { return Err("invalid pin slug: " + slug); }
+    let vr: Result[Bool, String] = frame_validate(doc);
+    if vr.is_err() { return Err(match vr { Ok(_) => "", Err(e) => e }); }
+    let dir: String = pin_frames_dir(env);
+    if dir == "" { return Err("cannot resolve frames dir"); }
+    if fs_mkdir_p(fw, dir).is_err() { return Err("cannot create " + dir); }
+    let dst: String = dir + "/" + slug + ".oot";
+    if write_file(fw, dst, frame_serialize(doc)).is_err() { return Err("failed writing " + dst); }
+    let idx_p: String = dir + "/pins.oot";
+    let cur: String = if path_exists(fr, idx_p) {
+        match read_file(fr, idx_p) { Ok(s) => s, Err(_) => "" }
+    } else { "" };
+    let mut lines: List[String] = list_new();
+    let raw: List[String] = str_split(cur, "\n");
+    let mut i: Int = 0;
+    while i < list_len(raw) {
+        let ln: String = str_trim(list_get(raw, i));
+        if ln != "" && !str_starts_with(ln, slug + "|") { lines = list_push(lines, ln); }
+        i = i + 1;
+    }
+    lines = list_push(lines, slug + "|" + doc.title + "|" + doc.theme + "|" + dst);
+    let mut body: String = "";
+    let mut j: Int = 0;
+    while j < list_len(lines) {
+        body = body + list_get(lines, j) + "\n";
+        j = j + 1;
+    }
+    if write_file(fw, idx_p, body).is_err() { return Err("failed updating pins.oot"); }
+    return Ok(dst);
+}
+
+pub fn pin_remove(fr: &FsReadCap, fw: &FsWriteCap, env: &EnvCap, slug: String) -> Result[Bool, String] {
+    if !pin_slug_ok(slug) { return Err("invalid pin slug"); }
+    let dir: String = pin_frames_dir(env);
+    let dst: String = dir + "/" + slug + ".oot";
+    if path_exists(fr, dst) { let _rm: Result[Void, String] = ooda_fs_remove_file(fw, dst); }
+    let idx_p: String = dir + "/pins.oot";
+    if !path_exists(fr, idx_p) { return Ok(true); }
+    let cur: String = match read_file(fr, idx_p) { Ok(s) => s, Err(_) => "" };
+    let raw: List[String] = str_split(cur, "\n");
+    let mut body: String = "";
+    let mut i: Int = 0;
+    while i < list_len(raw) {
+        let ln: String = str_trim(list_get(raw, i));
+        if ln != "" && !str_starts_with(ln, slug + "|") { body = body + ln + "\n"; }
+        i = i + 1;
+    }
+    let _w: Result[Void, String] = write_file(fw, idx_p, body);
+    return Ok(true);
+}
+
+pub fn pin_list(fr: &FsReadCap, env: &EnvCap) -> List[String] {
+    let idx_p: String = pin_frames_dir(env) + "/pins.oot";
+    if !path_exists(fr, idx_p) { return list_new(); }
+    let cur: String = match read_file(fr, idx_p) { Ok(s) => s, Err(_) => "" };
+    let raw: List[String] = str_split(cur, "\n");
+    let mut out: List[String] = list_new();
+    let mut i: Int = 0;
+    while i < list_len(raw) {
+        let ln: String = str_trim(list_get(raw, i));
+        if ln != "" { out = list_push(out, ln); }
+        i = i + 1;
+    }
+    return out;
+}

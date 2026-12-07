@@ -1,0 +1,8 @@
+title=System Telemetry
+theme=nord
+layout=grid
+caps=FsRead
+pane=cpu|chart|28,34,42,39,55,62,58,71,66,74,69,81|sparkline
+pane=procs|table|PROC,CPU,MEM;ooda-compositor,4%,18M;ooda-panel,1%,8M;ooda-frame,1%,4M|live
+pane=wave|audio|440Hz pulse|48kHz
+pane=shader|gpu|plasma-16bit|60fps
