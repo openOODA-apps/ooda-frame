@@ -1,0 +1,157 @@
+// # ooda-frame Proportional Table, Centered Controls, Audio & Asset Helpers
+//
+// Logline: Renders proportional-width tables, non-truncating centered controls, audio waveforms, and asset paths.
+// Setup: Imports core/schema/frame_doc.oo, core/render/text_box.oo, core/render/theme_sync.oo, and layout/split.oo.
+// Beats:
+//   1. Compute proportional column widths from cell content so short columns never waste space.
+//   2. Choose button column count from max label width and center every button label.
+//   3. Render crisp symmetrical audio pulse bars and resolve local theme asset paths.
+
+import "core/schema/frame_doc.oo";
+import "core/render/text_box.oo";
+import "core/render/gfx2d_shapes.oo";
+import "core/render/theme_sync.oo";
+import "ooda-standard/core/app/ui/layout/split.oo";
+
+fn ctrl_max_tok_len(toks: &List[String]) -> Int {
+    let mut mx: Int = 1;
+    let mut i: Int = 0;
+    while i < list_len(toks) && i < 16 {
+        let l: Int = chars_len(list_get(toks, i));
+        if l > mx { mx = l; }
+        i = i + 1;
+    }
+    return mx;
+}
+
+pub fn paint_controls_pane(c: &mut FrameCanvas, pal: FramePalette, r: UiRect, p: FramePane) {
+    let toks: List[String] = str_split(p.source, " ");
+    let n: Int = list_len(&toks);
+    if n <= 0 { return; }
+    let max_len: Int = ctrl_max_tok_len(&toks);
+    let mut cols: Int = 4;
+    if max_len > 2 || n <= 8 {
+        let min_bw: Int = max_len * 6 + 14;
+        cols = (r.w - 18) / (min_bw + 6);
+        if cols > 4 { cols = 4; }
+        if cols < 1 { cols = 1; }
+    }
+    if n < cols { cols = n; }
+    let bw: Int = (r.w - 24 - (cols - 1) * 6) / cols;
+    let bh: Int = 24;
+    let mut i: Int = 0;
+    while i < n && i < 16 {
+        let bx: Int = r.x + 12 + (i % cols) * (bw + 6);
+        let by: Int = r.y + 32 + (i / cols) * (bh + 6);
+        if by + bh < r.y + r.h - 4 && bw >= 12 {
+            let lbl: String = list_get(&toks, i);
+            fc_sdf_rrect_fill(c, bx, by, bw, bh, 8, pal.bg);
+            fc_sdf_rrect_stroke(c, bx, by, bw, bh, 8, pal.accent);
+            let tw: Int = chars_len(lbl) * 6;
+            let tx: Int = if tw < bw - 8 { bx + (bw - tw) / 2 } else { bx + 4 };
+            fc_draw_text_ellip(c, tx, by + 8, bw - 8, lbl, pal.fg, 1);
+        }
+        i = i + 1;
+    }
+}
+
+fn table_col_widths(rows: &List[String], ncols: Int, avail_w: Int) -> List[Int] {
+    let mut needs: List[Int] = list_new();
+    let mut ci: Int = 0;
+    while ci < ncols {
+        needs = list_push(needs, 3);
+        ci = ci + 1;
+    }
+    let mut ri: Int = 0;
+    while ri < list_len(rows) {
+        let cols: List[String] = str_split(list_get(rows, ri), ",");
+        ci = 0;
+        while ci < list_len(&cols) && ci < ncols {
+            let raw_l: Int = chars_len(str_trim(list_get(&cols, ci)));
+            let l: Int = if raw_l > 13 { 13 } else { raw_l };
+            if l > list_get(&needs, ci) { needs = list_set(needs, ci, l); }
+            ci = ci + 1;
+        }
+        ri = ri + 1;
+    }
+    let mut total_need: Int = 0;
+    ci = 0;
+    while ci < ncols {
+        let px: Int = list_get(&needs, ci) * 6 + 10;
+        needs = list_set(needs, ci, if px < 26 { 26 } else { px });
+        total_need = total_need + list_get(&needs, ci);
+        ci = ci + 1;
+    }
+    let mut widths: List[Int] = list_new();
+    let mut used: Int = 0;
+    ci = 0;
+    while ci < ncols {
+        let w: Int = if total_need > 0 { (list_get(&needs, ci) * avail_w) / total_need } else { avail_w / ncols };
+        let cw: Int = if ci == ncols - 1 { avail_w - used } else if w < 22 { 22 } else { w };
+        widths = list_push(widths, cw);
+        used = used + cw;
+        ci = ci + 1;
+    }
+    return widths;
+}
+
+pub fn paint_table_pane(c: &mut FrameCanvas, pal: FramePalette, r: UiRect, p: FramePane) {
+    let rows: List[String] = str_split(p.source, ";");
+    if list_len(&rows) == 0 { return; }
+    let ncols: Int = list_len(str_split(list_get(&rows, 0), ","));
+    if ncols <= 0 { return; }
+    let widths: List[Int] = table_col_widths(&rows, ncols, if r.w > 24 { r.w - 24 } else { 24 });
+    let mut i: Int = 0;
+    while i < list_len(&rows) {
+        let ry: Int = r.y + 32 + i * 16 + (if i > 0 { 4 } else { 0 });
+        if ry + 10 >= r.y + r.h - 6 { return; }
+        let col: Int = if i == 0 { pal.accent } else { pal.fg };
+        let cols: List[String] = str_split(list_get(&rows, i), ",");
+        let mut cx: Int = r.x + 12;
+        let mut ci: Int = 0;
+        while ci < list_len(&cols) && ci < ncols {
+            let cw: Int = list_get(&widths, ci);
+            if ci > 0 { fc_fill_rect(c, cx - 5, ry - 1, 1, 10, pal.border); }
+            fc_draw_text_ellip(c, cx, ry, if cw > 8 { cw - 8 } else { 0 }, str_trim(list_get(&cols, ci)), col, 1);
+            cx = cx + cw;
+            ci = ci + 1;
+        }
+        if i == 0 { fc_fill_rect(c, r.x + 12, ry + 11, if r.w > 24 { r.w - 24 } else { 0 }, 1, pal.border); }
+        i = i + 1;
+    }
+}
+
+pub fn paint_audio_pane(c: &mut FrameCanvas, pal: FramePalette, r: UiRect, p: FramePane) {
+    fc_draw_text_ellip(c, r.x + 12, r.y + 32, r.w - 24, "> " + p.source, pal.fg, 1);
+    let aw: Int = if r.w > 24 { r.w - 24 } else { 0 };
+    let ah: Int = if r.h > 58 { r.h - 58 } else { 0 };
+    if aw < 24 || ah < 16 { return; }
+    let mid_y: Int = r.y + 48 + ah / 2;
+    fc_fill_rect(c, r.x + 12, mid_y, aw, 1, pal.border);
+    let bars: Int = aw / 6;
+    let amps: List[Int] = [20, 45, 78, 95, 62, 30, 52, 88, 70, 38, 65, 92, 48, 24, 58, 82];
+    let mut i: Int = 0;
+    while i < bars {
+        let amp: Int = list_get(&amps, i % 16);
+        let bh: Int = (amp * (ah - 8)) / 200;
+        let col: Int = if (i % 4) == 0 { pal.ok } else { pal.accent };
+        fc_sdf_rrect_fill(c, r.x + 12 + i * 6, mid_y - bh, 4, bh * 2 + 1, 2, col);
+        i = i + 1;
+    }
+}
+
+pub fn resolve_asset_path(fr: &FsReadCap, env: &EnvCap, src: String) -> String {
+    if src == "" { return ""; }
+    if path_exists(fr, src) { return src; }
+    if str_starts_with(src, "/system/share/ooda-theme/assets/") {
+        let name: String = str_slice(src, 32, chars_len(src));
+        let home: String = match env_get(env, "HOME") { Ok(h) => h, Err(_) => "" };
+        if home != "" {
+            let p1: String = home + "/Projects/openOODA-system/ooda-theme/wallpapers/tokyo-night/" + name;
+            if path_exists(fr, p1) { return p1; }
+            let p2: String = home + "/.openooda/share/ooda-theme/assets/" + name;
+            if path_exists(fr, p2) { return p2; }
+        }
+    }
+    return src;
+}

@@ -15,6 +15,7 @@ import "core/render/theme_sync.oo";
 import "core/render/img_dec.oo";
 import "core/render/gfx2d_pane.oo";
 import "core/render/gfx3d_pane.oo";
+import "core/render/pane_widgets.oo";
 
 fn paint_header_bar(c: &mut FrameCanvas, pal: FramePalette, sk: FrameSkeleton, doc: FrameDoc) {
     let hh: Int = sk.header.h;
@@ -22,87 +23,50 @@ fn paint_header_bar(c: &mut FrameCanvas, pal: FramePalette, sk: FrameSkeleton, d
     fc_fill_rect(c, 0, hh - 1, c.w, 1, pal.border);
     let cy: Int = (hh - 20) / 2;
     let ty: Int = (hh - 7) / 2;
-    fc_sdf_rrect_fill(c, 12, cy, 76, 20, 999, pal.bg);
-    fc_sdf_rrect_stroke(c, 12, cy, 76, 20, 999, pal.border);
-    fc_draw_text_ellip(c, 20, ty, 60, "ooda-frame", pal.accent, 1);
+    fc_sdf_rrect_fill(c, 12, cy, 82, 20, 999, pal.bg);
+    fc_sdf_rrect_stroke(c, 12, cy, 82, 20, 999, pal.border);
+    fc_draw_text_ellip(c, 23, ty, 60, "ooda-frame", pal.accent, 1);
     let pill_txt: String = "[" + doc.caps + "]";
-    let pw: Int = chars_len(pill_txt) * 6 + 16;
+    let pw: Int = chars_len(pill_txt) * 6 + 22;
     let px: Int = c.w - pw - 12;
-    if px > 100 {
+    if px > 106 {
         fc_sdf_rrect_fill(c, px, cy, pw, 20, 999, pal.bg);
         fc_sdf_rrect_stroke(c, px, cy, pw, 20, 999, pal.accent);
-        fc_draw_text_ellip(c, px + 8, ty, pw - 16, pill_txt, pal.accent, 1);
+        fc_draw_text_ellip(c, px + 11, ty, pw - 22, pill_txt, pal.accent, 1);
     }
-    let avail: Int = if px > 120 { px - 108 } else { c.w - 108 };
+    let avail: Int = if px > 126 { px - 114 } else { c.w - 114 };
     let tw: Int = chars_len(doc.title) * 6;
-    let tx: Int = if tw < avail { (c.w - tw) / 2 } else { 98 };
-    fc_draw_text_ellip(c, if tx < 98 { 98 } else { tx }, ty, avail, doc.title, pal.fg, 1);
+    let tx: Int = if tw < avail { (c.w - tw) / 2 } else { 104 };
+    fc_draw_text_ellip(c, if tx < 104 { 104 } else { tx }, ty, avail, doc.title, pal.fg, 1);
 }
 
-fn paint_pane_box(c: &mut FrameCanvas, pal: FramePalette, r: UiRect, title: String) {
+fn paint_pane_box(c: &mut FrameCanvas, pal: FramePalette, r: UiRect, title: String, focused: Bool) {
     fc_set_clip(c, r.x, r.y, r.w, r.h);
     fc_sdf_rrect_fill(c, r.x, r.y, r.w, r.h, 12, pal.surface);
-    fc_sdf_rrect_stroke(c, r.x, r.y, r.w, r.h, 12, pal.border);
+    fc_sdf_rrect_stroke(c, r.x, r.y, r.w, r.h, 12, if focused { pal.accent } else { pal.border });
     fc_fill_rect(c, r.x + 12, r.y + 24, if r.w > 24 { r.w - 24 } else { 0 }, 1, pal.border);
-    fc_draw_text_ellip(c, r.x + 12, r.y + 9, if r.w > 24 { r.w - 24 } else { 0 }, title, pal.accent, 1);
+    let tx: Int = if focused { r.x + 22 } else { r.x + 12 };
+    if focused { fc_sdf_rrect_fill(c, r.x + 12, r.y + 10, 5, 5, 999, pal.accent); }
+    fc_draw_text_ellip(c, tx, r.y + 9, if r.w > 34 { r.w - 34 } else { 0 }, title, pal.accent, 1);
     fc_set_clip(c, r.x + 2, r.y + 26, if r.w > 4 { r.w - 4 } else { 0 }, if r.h > 28 { r.h - 28 } else { 0 });
 }
 
 fn paint_calc_pane(c: &mut FrameCanvas, pal: FramePalette, r: UiRect, p: FramePane) {
-    fc_draw_text_ellip(c, r.x + 12, r.y + 32, r.w - 24, "EXPR: " + p.source, pal.fg, 1);
+    let expr: String = "EXPR: " + p.source;
+    let wrapped: Bool = chars_len(expr) * 6 > r.w - 24;
+    fc_draw_text_wrap(c, r.x + 12, r.y + 32, r.w - 24, 22, expr, pal.fg, 1);
+    let val_y: Int = if wrapped { r.y + 56 } else { r.y + 50 };
     let res: Result[Int, String] = frame_calc_eval(p.source);
     if res.is_ok() {
         let v: Int = match res { Ok(n) => n, Err(_) => 0 };
-        fc_draw_text_ellip(c, r.x + 12, r.y + 50, r.w - 24, "= " + v.to_string(), pal.accent, 2);
-        if r.h >= 92 { fc_draw_text_ellip(c, r.x + 12, r.y + 74, r.w - 24, "HEX: " + frame_to_hex(v), pal.fg, 1); }
+        fc_draw_text_ellip(c, r.x + 12, val_y, r.w - 24, "= " + v.to_string(), pal.accent, 2);
+        if r.h >= 100 { fc_draw_text_ellip(c, r.x + 12, val_y + 24, r.w - 24, "HEX: " + frame_to_hex(v), pal.fg, 1); }
     } else {
-        fc_draw_text_ellip(c, r.x + 12, r.y + 50, r.w - 24, "ERR", pal.err, 2);
+        fc_draw_text_ellip(c, r.x + 12, val_y, r.w - 24, "ERR", pal.err, 2);
     }
 }
 
-fn paint_controls_pane(c: &mut FrameCanvas, pal: FramePalette, r: UiRect, p: FramePane) {
-    let toks: List[String] = str_split(p.source, " ");
-    let mut cols: Int = if r.w < 180 { 2 } else { 4 };
-    if list_len(toks) < cols { cols = list_len(toks); }
-    if cols < 1 { cols = 1; }
-    let bw: Int = (r.w - 24 - (cols - 1) * 6) / cols;
-    let bh: Int = 24;
-    let mut i: Int = 0;
-    while i < list_len(toks) && i < 16 {
-        let bx: Int = r.x + 12 + (i % cols) * (bw + 6);
-        let by: Int = r.y + 32 + (i / cols) * (bh + 6);
-        if by + bh < r.y + r.h - 6 && bw >= 12 {
-            fc_sdf_rrect_fill(c, bx, by, bw, bh, 8, pal.bg);
-            fc_sdf_rrect_stroke(c, bx, by, bw, bh, 8, pal.accent);
-            fc_draw_text_ellip(c, bx + 6, by + 8, bw - 12, list_get(toks, i), pal.fg, 1);
-        }
-        i = i + 1;
-    }
-}
-
-fn paint_table_pane(c: &mut FrameCanvas, pal: FramePalette, r: UiRect, p: FramePane) {
-    let rows: List[String] = str_split(p.source, ";");
-    if list_len(rows) == 0 { return; }
-    let ncols: Int = list_len(str_split(list_get(rows, 0), ","));
-    let col_w: Int = if ncols > 0 { (r.w - 24) / ncols } else { r.w - 24 };
-    let mut i: Int = 0;
-    while i < list_len(rows) {
-        let ry: Int = r.y + 32 + i * 16;
-        if ry + 10 >= r.y + r.h - 6 { return; }
-        let col: Int = if i == 0 { pal.accent } else { pal.fg };
-        let cols: List[String] = str_split(list_get(rows, i), ",");
-        let mut ci: Int = 0;
-        while ci < list_len(cols) && ci < ncols {
-            let cx: Int = r.x + 12 + ci * col_w;
-            if ci > 0 { fc_fill_rect(c, cx - 6, ry - 1, 1, 10, pal.border); }
-            fc_draw_text_ellip(c, cx, ry, if col_w > 8 { col_w - 8 } else { 0 }, str_trim(list_get(cols, ci)), col, 1);
-            ci = ci + 1;
-        }
-        i = i + 1;
-    }
-}
-
-fn paint_chart_img_other(fr: &FsReadCap, c: &mut FrameCanvas, pal: FramePalette, r: UiRect, p: FramePane) {
+fn paint_chart_img_other(fr: &FsReadCap, env: &EnvCap, c: &mut FrameCanvas, pal: FramePalette, r: UiRect, p: FramePane) {
     if p.kind == "chart" {
         let pts: List[String] = str_split(p.source, ",");
         let n: Int = list_len(pts);
@@ -120,8 +84,9 @@ fn paint_chart_img_other(fr: &FsReadCap, c: &mut FrameCanvas, pal: FramePalette,
         return;
     }
     if p.kind == "image" {
-        let raw: String = if p.source != "" && path_exists(fr, p.source) {
-            match read_file(fr, p.source) { Ok(s) => s, Err(_) => "" }
+        let apath: String = resolve_asset_path(fr, env, p.source);
+        let raw: String = if apath != "" && path_exists(fr, apath) {
+            match read_file(fr, apath) { Ok(s) => s, Err(_) => "" }
         } else { "" };
         if raw != "" {
             let dec: Result[PngImage, String] = frame_img_decode(raw);
@@ -142,6 +107,10 @@ fn paint_chart_img_other(fr: &FsReadCap, c: &mut FrameCanvas, pal: FramePalette,
         paint_3d_pane(fr, c, pal, r, p);
         return;
     }
+    if p.kind == "audio" {
+        paint_audio_pane(c, pal, r, p);
+        return;
+    }
     fc_draw_text_wrap(c, r.x + 12, r.y + 32, r.w - 24, r.h - 44, "> " + p.source, pal.fg, 1);
 }
 
@@ -155,11 +124,11 @@ pub fn frame_paint_doc(fr: &FsReadCap, env: &EnvCap, doc: FrameDoc, w: Int, h: I
     while i < list_len(doc.panes) && i < list_len(&rects) {
         let p: FramePane = list_get(doc.panes, i);
         let r: UiRect = list_get(&rects, i);
-        paint_pane_box(&mut c, pal, r, p.id + " [" + p.kind + "]");
+        paint_pane_box(&mut c, pal, r, p.id + " [" + p.kind + "]", i == 0);
         if p.kind == "calc" { paint_calc_pane(&mut c, pal, r, p); }
         else if p.kind == "controls" { paint_controls_pane(&mut c, pal, r, p); }
         else if p.kind == "table" { paint_table_pane(&mut c, pal, r, p); }
-        else { paint_chart_img_other(fr, &mut c, pal, r, p); }
+        else { paint_chart_img_other(fr, env, &mut c, pal, r, p); }
         i = i + 1;
     }
     fc_set_clip(&mut c, 0, 0, c.w, c.h);
