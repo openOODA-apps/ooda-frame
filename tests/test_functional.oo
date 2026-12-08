@@ -14,6 +14,7 @@ import "core/morph/ai_morph.oo";
 import "core/calc/eval.oo";
 import "core/calc/extras.oo";
 import "core/render/frame_paint.oo";
+import "core/runtime/tui_host.oo";
 import "core/pin/store.oo";
 import "ooda-standard/fs/os/fs/fs.oo";
 
@@ -90,7 +91,18 @@ pub fn main(fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap, env: &EnvCap, _a
     let _rh: Result[String, String] = env_set(env, "OODA_HOME", old_h);
     n = n + ok(pin_r.is_ok() && list_len(pins) >= 1 && str_starts_with(list_get(pins, 0), "calculator|"),
         "pin_save, pin_list, and pin_remove work cleanly");
-    println("PASS: " + n.to_string() + "/9 assertions");
-    if n == 9 { return Ok(0); }
+    let gfx_oot: String = "title=Graphics Studio\ntheme=tokyo-night\nlayout=split_h\ncaps=FsRead\n" +
+        "pane=g2d|2d|ring 48,44,24,4,accent;rrect 90,22,72,28,8,ok|sdf\n" +
+        "pane=g3d|3d|box 0,0,0,98304,98304,98304,0x7aa2f7|q16.16\n";
+    let gfx_r: Result[FrameDoc, String] = frame_parse(gfx_oot);
+    let gfx_doc: FrameDoc = match gfx_r { Ok(d) => d, Err(_) => d0 };
+    let gfx_ppm: String = sbox + "/gfx.ppm";
+    let gpr: Result[Bool, String] = frame_paint_to_ppm(fr, fw, env, gfx_doc, gfx_ppm, 640, 400);
+    let tui_rc: Int = frame_run_tui(fr, env, gfx_doc, 76);
+    n = n + ok(gfx_r.is_ok() && frame_validate(gfx_doc).is_ok() && gpr.is_ok() &&
+        path_exists(fr, gfx_ppm) && file_size(fr, gfx_ppm) > 768000 && tui_rc == 0,
+        "2d + 3d panes validate, render to PPM, and run in TUI mode");
+    println("PASS: " + n.to_string() + "/10 assertions");
+    if n == 10 { return Ok(0); }
     return Err("functional suite failed");
 }

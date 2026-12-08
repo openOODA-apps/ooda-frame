@@ -1,0 +1,6 @@
+title=Graphics Studio (2D SDF + 3D Q16.16)
+theme=system
+layout=split_h
+caps=FsRead,Env
+pane=canvas2d|2d|ring 64,76,42,6,accent;ring 64,76,22,4,ok;circle 64,76,7,fg;rrect 128,24,136,36,10,accent;rrect 128,72,136,36,8,ok;line 128,124,264,142,fg|sdf
+pane=viewport3d|3d|cam 8192,5461,262144;box 0,0,0,98304,98304,98304,0x7aa2f7;box -78643,-24576,32768,49152,49152,49152,0x9ece6a|q16.16

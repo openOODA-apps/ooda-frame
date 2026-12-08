@@ -1,0 +1,145 @@
+// # ooda-frame Q16.16 3D Math, Camera & Box Mesh (ooda-3d Inspired)
+//
+// Logline: Provides Q16.16 V3 math, orbit camera projection, shaded triangles, and box expansion.
+// Setup: Self-contained pure integer Q16.16 math; zero external repo imports.
+// Beats:
+//   1. Compute Q16.16 sine/cosine, V3 cross/dot/normalize, and orbit camera projection.
+//   2. Shade triangles with normal dot light direction plus ambient floor.
+//   3. Expand axis-aligned boxes into 12 oriented triangles.
+
+import "core/render/gfx2d.oo";
+
+pub const OO3D_Q16: Int = 65536;
+
+pub type V3 = struct { x: Int, y: Int, z: Int };
+
+pub type Cam3D = struct {
+    w: Int, h: Int, yaw: Int, pitch: Int, dist: Int,
+    tx: Int, ty: Int, tz: Int, fov: Int, wire: Bool
+};
+
+pub type Tri3D = struct {
+    ax: Int, ay: Int, az: Int,
+    bx: Int, by: Int, bz: Int,
+    cx: Int, cy: Int, cz: Int,
+    col: Int
+};
+
+pub fn oo3d_v3_cross(a: V3, b: V3) -> V3 {
+    return V3 {
+        x: (a.y * b.z - a.z * b.y) / OO3D_Q16,
+        y: (a.z * b.x - a.x * b.z) / OO3D_Q16,
+        z: (a.x * b.y - a.y * b.x) / OO3D_Q16
+    };
+}
+
+pub fn oo3d_v3_norm(v: V3) -> V3 {
+    let sx: Int = v.x / 256;
+    let sy: Int = v.y / 256;
+    let sz: Int = v.z / 256;
+    let len: Int = gfx2d_isqrt(sx * sx + sy * sy + sz * sz) * 256;
+    if len <= 0 { return V3 { x: 0, y: 0, z: OO3D_Q16 }; }
+    return V3 { x: (v.x * OO3D_Q16) / len, y: (v.y * OO3D_Q16) / len, z: (v.z * OO3D_Q16) / len };
+}
+
+pub fn oo3d_sin_q16(a: Int) -> Int {
+    let mut t: Int = a % OO3D_Q16;
+    if t < 0 { t = t + OO3D_Q16; }
+    let neg: Bool = t >= 32768;
+    if neg { t = t - 32768; }
+    if t > 16384 { t = 32768 - t; }
+    let x: Int = (t * 411774) / OO3D_Q16;
+    let x2: Int = (x * x) / OO3D_Q16;
+    let x3: Int = (x2 * x) / OO3D_Q16;
+    let x5: Int = ((x3 * x2) / OO3D_Q16);
+    let x7: Int = ((x5 * x2) / OO3D_Q16);
+    let mut s: Int = x - x3 / 6 + x5 / 120 - x7 / 5040;
+    if s > OO3D_Q16 { s = OO3D_Q16; }
+    if s < 0 - OO3D_Q16 { s = 0 - OO3D_Q16; }
+    return if neg { 0 - s } else { s };
+}
+
+pub fn oo3d_v3_dot(a: V3, b: V3) -> Int {
+    return (a.x * b.x + a.y * b.y + a.z * b.z) / OO3D_Q16;
+}
+
+pub fn oo3d_cam_eye(c: Cam3D) -> V3 {
+    let sy: Int = oo3d_sin_q16(c.yaw);
+    let cy: Int = oo3d_sin_q16(c.yaw + 16384);
+    let sp: Int = oo3d_sin_q16(c.pitch);
+    let cp: Int = oo3d_sin_q16(c.pitch + 16384);
+    let dx: Int = ((cp * sy) / OO3D_Q16 * c.dist) / OO3D_Q16;
+    let dy: Int = (sp * c.dist) / OO3D_Q16;
+    let dz: Int = ((cp * cy) / OO3D_Q16 * c.dist) / OO3D_Q16;
+    return V3 { x: c.tx + dx, y: c.ty + dy, z: c.tz + dz };
+}
+
+pub fn oo3d_cam_project(c: Cam3D, p: V3) -> List[Int] {
+    let sy: Int = oo3d_sin_q16(c.yaw);
+    let cy: Int = oo3d_sin_q16(c.yaw + 16384);
+    let sp: Int = oo3d_sin_q16(c.pitch);
+    let cp: Int = oo3d_sin_q16(c.pitch + 16384);
+    let f: V3 = V3 { x: 0 - (cp * sy) / OO3D_Q16, y: 0 - sp, z: 0 - (cp * cy) / OO3D_Q16 };
+    let r: V3 = V3 { x: cy, y: 0, z: 0 - sy };
+    let u: V3 = oo3d_v3_cross(r, f);
+    let eye: V3 = oo3d_cam_eye(c);
+    let d: V3 = V3 { x: p.x - eye.x, y: p.y - eye.y, z: p.z - eye.z };
+    let depth: Int = oo3d_v3_dot(d, f);
+    if depth <= 0 { return [0, 0, 0, depth]; }
+    let focal: Int = (c.h * c.fov) / 2;
+    let sx: Int = c.w / 2 + (oo3d_v3_dot(d, r) * focal) / (depth * OO3D_Q16);
+    let sy2: Int = c.h / 2 - (oo3d_v3_dot(d, u) * focal) / (depth * OO3D_Q16);
+    return [1, sx, sy2, depth];
+}
+
+pub fn oo3d_tri_shade(t: Tri3D, ldir: V3, ambient: Int) -> Int {
+    let ab: V3 = V3 { x: t.bx - t.ax, y: t.by - t.ay, z: t.bz - t.az };
+    let ac: V3 = V3 { x: t.cx - t.ax, y: t.cy - t.ay, z: t.cz - t.az };
+    let n: V3 = oo3d_v3_norm(oo3d_v3_cross(ab, ac));
+    let mut diff: Int = oo3d_v3_dot(n, ldir);
+    if diff < 0 { diff = 0; }
+    let mut lit: Int = ambient + ((OO3D_Q16 - ambient) * diff) / OO3D_Q16;
+    if lit > OO3D_Q16 { lit = OO3D_Q16; }
+    let r: Int = (((t.col >> 16) & 255) * lit) / OO3D_Q16;
+    let g: Int = (((t.col >> 8) & 255) * lit) / OO3D_Q16;
+    let b: Int = ((t.col & 255) * lit) / OO3D_Q16;
+    return ((r & 255) << 16) | ((g & 255) << 8) | (b & 255);
+}
+
+fn oo3d_quad(ts: List[Tri3D], p0: V3, p1: V3, p2: V3, p3: V3, col: Int) -> List[Tri3D] {
+    let t1: Tri3D = Tri3D {
+        ax: p0.x, ay: p0.y, az: p0.z,
+        bx: p1.x, by: p1.y, bz: p1.z,
+        cx: p2.x, cy: p2.y, cz: p2.z,
+        col: col
+    };
+    let t2: Tri3D = Tri3D {
+        ax: p0.x, ay: p0.y, az: p0.z,
+        bx: p2.x, by: p2.y, bz: p2.z,
+        cx: p3.x, cy: p3.y, cz: p3.z,
+        col: col
+    };
+    return list_push(list_push(ts, t1), t2);
+}
+
+pub fn oo3d_box_tris(cx: Int, cy: Int, cz: Int, sx: Int, sy: Int, sz: Int, col: Int) -> List[Tri3D] {
+    let hx: Int = sx / 2;
+    let hy: Int = sy / 2;
+    let hz: Int = sz / 2;
+    let p0: V3 = V3 { x: cx - hx, y: cy - hy, z: cz + hz };
+    let p1: V3 = V3 { x: cx + hx, y: cy - hy, z: cz + hz };
+    let p2: V3 = V3 { x: cx + hx, y: cy + hy, z: cz + hz };
+    let p3: V3 = V3 { x: cx - hx, y: cy + hy, z: cz + hz };
+    let p4: V3 = V3 { x: cx - hx, y: cy - hy, z: cz - hz };
+    let p5: V3 = V3 { x: cx + hx, y: cy - hy, z: cz - hz };
+    let p6: V3 = V3 { x: cx + hx, y: cy + hy, z: cz - hz };
+    let p7: V3 = V3 { x: cx - hx, y: cy + hy, z: cz - hz };
+    let mut ts: List[Tri3D] = list_new();
+    ts = oo3d_quad(ts, p0, p1, p2, p3, col);
+    ts = oo3d_quad(ts, p5, p4, p7, p6, col);
+    ts = oo3d_quad(ts, p1, p5, p6, p2, col);
+    ts = oo3d_quad(ts, p4, p0, p3, p7, col);
+    ts = oo3d_quad(ts, p3, p2, p6, p7, col);
+    ts = oo3d_quad(ts, p4, p5, p1, p0, col);
+    return ts;
+}

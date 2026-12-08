@@ -1,0 +1,71 @@
+// # ooda-frame Native 2D Rings, Circles & Vector Lines (ooda-2d Inspired)
+//
+// Logline: Provides anti-aliased SDF rings, filled circles, and clipped Bresenham lines.
+// Setup: Imports core/render/gfx2d.oo and core/render/canvas.oo; zero external repo imports.
+// Beats:
+//   1. Rasterize anti-aliased SDF rings and filled circles onto FrameCanvas.
+//   2. Draw clipped Bresenham lines with bounded step guard.
+
+import "core/render/canvas.oo";
+import "core/render/gfx2d.oo";
+
+pub fn fc_sdf_ring(c: &mut FrameCanvas, cx: Int, cy: Int, r: Int, thick: Int, col: Int) {
+    if r <= 0 || thick <= 0 { return; }
+    let half_t: Int = thick * 32;
+    let rs: Int = r * 64;
+    let lim: Int = r + thick / 2 + 2;
+    let mut dy: Int = 0 - lim;
+    while dy <= lim {
+        let mut dx: Int = 0 - lim;
+        while dx <= lim {
+            let d: Int = gfx2d_isqrt((dx * 64) * (dx * 64) + (dy * 64) * (dy * 64));
+            let sd: Int = gfx2d_abs(d - rs) - half_t;
+            let cov: Int = if sd <= -32 { 255 } else if sd >= 32 { 0 } else { ((32 - sd) * 255) / 64 };
+            fc_blend_put(c, cx + dx, cy + dy, col, cov);
+            dx = dx + 1;
+        }
+        dy = dy + 1;
+    }
+}
+
+pub fn fc_fill_circle(c: &mut FrameCanvas, cx: Int, cy: Int, r: Int, col: Int) {
+    if r <= 0 { return; }
+    let rs: Int = r * 64;
+    let lim: Int = r + 1;
+    let mut dy: Int = 0 - lim;
+    while dy <= lim {
+        let mut dx: Int = 0 - lim;
+        while dx <= lim {
+            let sd: Int = gfx2d_isqrt((dx * 64) * (dx * 64) + (dy * 64) * (dy * 64)) - rs;
+            let cov: Int = if sd <= -32 { 255 } else if sd >= 32 { 0 } else { ((32 - sd) * 255) / 64 };
+            fc_blend_put(c, cx + dx, cy + dy, col, cov);
+            dx = dx + 1;
+        }
+        dy = dy + 1;
+    }
+}
+
+pub fn fc_draw_line(c: &mut FrameCanvas, x0: Int, y0: Int, x1: Int, y1: Int, col: Int) {
+    let mut ax: Int = x0;
+    let mut ay: Int = y0;
+    let dx: Int = if x1 > x0 { x1 - x0 } else { x0 - x1 };
+    let dy: Int = if y1 > y0 { y0 - y1 } else { y1 - y0 };
+    let sx: Int = if x0 < x1 { 1 } else { -1 };
+    let sy: Int = if y0 < y1 { 1 } else { -1 };
+    let mut err: Int = dx + dy;
+    let mut guard: Int = 0;
+    while guard < 4096 {
+        fc_put(c, ax, ay, col);
+        if ax == x1 && ay == y1 { return; }
+        let e2: Int = err * 2;
+        if e2 >= dy {
+            err = err + dy;
+            ax = ax + sx;
+        }
+        if e2 <= dx {
+            err = err + dx;
+            ay = ay + sy;
+        }
+        guard = guard + 1;
+    }
+}

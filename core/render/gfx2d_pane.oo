@@ -1,0 +1,117 @@
+// # ooda-frame 2D Pane Command Interpreter
+//
+// Logline: Parses and paints `2d` pane draw commands (rrect, ring, circle, line, bar) onto FrameCanvas.
+// Setup: Imports gfx2d.oo, theme_sync.oo, text_box.oo, and calc/eval.oo; clipped to pane interior.
+// Beats:
+//   1. Parse color tokens (accent, ok, err, fg, muted, hex) and integer coordinates.
+//   2. Dispatch rrect, ring, circle, line, and bar commands into FrameCanvas.
+//   3. Render a clean SDF showcase when no explicit draw commands are provided.
+
+import "ooda-standard/core/app/ui/layout/split.oo";
+import "core/schema/frame_doc.oo";
+import "core/calc/eval.oo";
+import "core/render/canvas.oo";
+import "core/render/text_box.oo";
+import "core/render/theme_sync.oo";
+import "core/render/gfx2d.oo";
+import "core/render/gfx2d_shapes.oo";
+
+fn gfx2d_color(pal: FramePalette, tok: String, def_col: Int) -> Int {
+    let t: String = str_trim(tok);
+    if t == "" { return def_col; }
+    if t == "accent" { return pal.accent; }
+    if t == "ok" || t == "success" { return pal.ok; }
+    if t == "err" || t == "error" { return pal.err; }
+    if t == "fg" { return pal.fg; }
+    if t == "muted" { return pal.muted; }
+    if t == "surface" { return pal.surface; }
+    if t == "bg" { return pal.bg; }
+    let r: Result[Int, String] = frame_calc_eval(t);
+    return match r { Ok(v) => v & 16777215, Err(_) => def_col };
+}
+
+fn gfx2d_num(tok: String, def_v: Int) -> Int {
+    let r: Result[Int, String] = frame_calc_eval(str_trim(tok));
+    return match r { Ok(v) => v, Err(_) => def_v };
+}
+
+fn gfx2d_bar(c: &mut FrameCanvas, pal: FramePalette, ox: Int, oy: Int, iw: Int, ih: Int, args: List[String]) {
+    let n: Int = list_len(args);
+    let bw: Int = if iw > n * 6 { (iw - 12) / n } else { 6 };
+    let mut i: Int = 0;
+    while i < n {
+        let v: Int = gfx2d_num(list_get(args, i), 20);
+        let vc: Int = if v < 2 { 2 } else if v > 100 { 100 } else { v };
+        let bh: Int = (vc * (ih - 16)) / 100;
+        fc_sdf_rrect_fill(c, ox + 6 + i * bw, oy + ih - 8 - bh, if bw > 4 { bw - 3 } else { bw }, bh, 4, pal.accent);
+        i = i + 1;
+    }
+}
+
+fn gfx2d_exec_cmd(c: &mut FrameCanvas, pal: FramePalette, ox: Int, oy: Int, iw: Int, ih: Int, cmd: String) -> Bool {
+    let sp: Int = str_index_of(cmd, " ");
+    let op: String = if sp > 0 { str_trim(str_slice(cmd, 0, sp)) } else { str_trim(cmd) };
+    let rest: String = if sp > 0 { str_trim(str_slice(cmd, sp + 1, chars_len(cmd))) } else { "" };
+    let args: List[String] = str_split(rest, ",");
+    if op == "rrect" && list_len(args) >= 5 {
+        let col: Int = if list_len(args) >= 6 { gfx2d_color(pal, list_get(args, 5), pal.accent) } else { pal.accent };
+        fc_sdf_rrect_fill(c, ox + gfx2d_num(list_get(args, 0), 0), oy + gfx2d_num(list_get(args, 1), 0),
+            gfx2d_num(list_get(args, 2), 40), gfx2d_num(list_get(args, 3), 24), gfx2d_num(list_get(args, 4), 8), col);
+        return true;
+    }
+    if op == "ring" && list_len(args) >= 4 {
+        let col: Int = if list_len(args) >= 5 { gfx2d_color(pal, list_get(args, 4), pal.accent) } else { pal.accent };
+        fc_sdf_ring(c, ox + gfx2d_num(list_get(args, 0), 40), oy + gfx2d_num(list_get(args, 1), 40),
+            gfx2d_num(list_get(args, 2), 20), gfx2d_num(list_get(args, 3), 4), col);
+        return true;
+    }
+    if op == "circle" && list_len(args) >= 3 {
+        let col: Int = if list_len(args) >= 4 { gfx2d_color(pal, list_get(args, 3), pal.ok) } else { pal.ok };
+        fc_fill_circle(c, ox + gfx2d_num(list_get(args, 0), 30), oy + gfx2d_num(list_get(args, 1), 30),
+            gfx2d_num(list_get(args, 2), 16), col);
+        return true;
+    }
+    if op == "line" && list_len(args) >= 4 {
+        let col: Int = if list_len(args) >= 5 { gfx2d_color(pal, list_get(args, 4), pal.fg) } else { pal.fg };
+        fc_draw_line(c, ox + gfx2d_num(list_get(args, 0), 0), oy + gfx2d_num(list_get(args, 1), 0),
+            ox + gfx2d_num(list_get(args, 2), iw), oy + gfx2d_num(list_get(args, 3), ih), col);
+        return true;
+    }
+    if op == "bar" && list_len(args) >= 1 {
+        gfx2d_bar(c, pal, ox, oy, iw, ih, args);
+        return true;
+    }
+    return false;
+}
+
+pub fn paint_2d_pane(c: &mut FrameCanvas, pal: FramePalette, r: UiRect, p: FramePane) {
+    let ox: Int = r.x + 12;
+    let oy: Int = r.y + 32;
+    let iw: Int = if r.w > 24 { r.w - 24 } else { 8 };
+    let ih: Int = if r.h > 44 { r.h - 44 } else { 8 };
+    fc_sdf_rrect_fill(c, ox, oy, iw, ih, 8, pal.bg);
+    let cmds: List[String] = str_split(p.source, ";");
+    let mut drawn: Int = 0;
+    let mut i: Int = 0;
+    while i < list_len(cmds) {
+        let cmd: String = str_trim(list_get(cmds, i));
+        if cmd != "" && gfx2d_exec_cmd(c, pal, ox + 6, oy + 6, iw - 12, ih - 12, cmd) { drawn = drawn + 1; }
+        i = i + 1;
+    }
+    if drawn == 0 {
+        let cy: Int = oy + ih / 2;
+        let rad: Int = if ih < iw { ih / 3 } else { iw / 4 };
+        let cr: Int = if rad < 12 { 12 } else if rad > 48 { 48 } else { rad };
+        fc_sdf_ring(c, ox + cr + 18, cy, cr, 5, pal.accent);
+        fc_sdf_ring(c, ox + cr + 18, cy, cr / 2, 3, pal.ok);
+        fc_fill_circle(c, ox + cr + 18, cy, 5, pal.fg);
+        let bx: Int = ox + cr * 2 + 36;
+        let bw: Int = ox + iw - bx - 12;
+        if bw > 28 {
+            fc_sdf_rrect_fill(c, bx, oy + 14, bw, 22, 8, pal.surface);
+            fc_sdf_rrect_stroke(c, bx, oy + 14, bw, 22, 8, pal.accent);
+            fc_draw_text_ellip(c, bx + 8, oy + 21, bw - 16, "SDF 2D", pal.fg, 1);
+            fc_draw_line(c, bx, cy + 10, bx + bw, cy - 6, pal.ok);
+        }
+    }
+}

@@ -1,10 +1,10 @@
-// # ooda-frame Responsive 4-Zone Baseline Layout Engine
+// # ooda-frame Responsive 4-Zone GNOME HIG Layout Engine
 //
-// Logline: Computes the canonical 4-zone ooda-os Frame skeleton and responsive pane rects for any (w, h).
+// Logline: Computes the GNOME HIG 4-zone Frame skeleton and responsive pane rects for any (w, h).
 // Setup: Imports ooda-standard/core/app/ui/layout/split.oo; collapses split_h to split_v on narrow tiles.
 // Beats:
-//   1. Compute 32px header, body, optional 26px morph strip, and 24px key-hint footer rects.
-//   2. Split body into up to 8 pane UiRects for single, split_h, split_v, and grid layouts.
+//   1. Compute 46px HeaderBar (38px compact <420px), 12px-inset body, 32px morph strip, 26px footer.
+//   2. Split body into up to 8 pane UiRects with 12px gutters (6px on <360px micro-tiles).
 //   3. Auto-collapse split_h to split_v when tile width < 360px so columns stay legible.
 
 import "ooda-standard/core/app/ui/layout/split.oo";
@@ -19,13 +19,14 @@ pub type FrameSkeleton = struct {
 pub fn frame_skeleton_rects(w: Int, h: Int, show_morph: Bool) -> FrameSkeleton {
     let sw: Int = if w < 160 { 160 } else { w };
     let sh: Int = if h < 120 { 120 } else { h };
-    let hh: Int = 32;
-    let fh: Int = 24;
-    let mh: Int = if show_morph { 26 } else { 0 };
+    let hh: Int = if sw < 420 { 38 } else { 46 };
+    let fh: Int = 26;
+    let mh: Int = if show_morph { 32 } else { 0 };
     let mut bh: Int = sh - hh - fh - mh;
     if bh < 40 { bh = 40; }
+    let pad: Int = if sw < 360 { 6 } else { 12 };
     let body_raw: UiRect = ui_rect_new(0, hh, sw, bh);
-    let body: UiRect = ui_rect_inset(body_raw, 10);
+    let body: UiRect = ui_rect_inset(body_raw, pad);
     let morph_bar: UiRect = ui_rect_new(0, hh + bh, sw, mh);
     let footer: UiRect = ui_rect_new(0, sh - fh, sw, fh);
     return FrameSkeleton {
@@ -39,7 +40,7 @@ pub fn frame_layout_panes(body: UiRect, layout: String, n: Int) -> List[UiRect] 
     if n == 1 || layout == "single" {
         return list_push(out, body);
     }
-    let gap: Int = 8;
+    let gap: Int = if body.w < 360 { 6 } else { 12 };
     let eff: String = if layout == "split_h" && body.w < 360 { "split_v" } else { layout };
     if eff == "split_h" {
         let pw: Int = (body.w - (n - 1) * gap) / n;

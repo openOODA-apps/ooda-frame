@@ -1,0 +1,124 @@
+// # ooda-frame 3D/GPU Viewport Renderer (OOE3D1 & Inline Scene)
+//
+// Logline: Parses OOE3D1 or inline box/tri scenes and blits 3D software-rendered viewports to FrameCanvas.
+// Setup: Imports gfx3d.oo, gfx3d_raster.oo, theme_sync.oo, and text_box.oo; clipped to pane interior.
+// Beats:
+//   1. Parse OOE3D1 cam, light, box, and tri records from inline pane source or file.
+//   2. Fall back to a vibrant multi-box/pyramid 3D showcase for preset names (cube, wire, scene).
+//   3. Rasterize into Fb3D and blit into FrameCanvas inside the clipped pane rect.
+
+import "ooda-standard/core/app/ui/layout/split.oo";
+import "core/schema/frame_doc.oo";
+import "core/calc/eval.oo";
+import "core/render/text_box.oo";
+import "core/render/theme_sync.oo";
+import "core/render/gfx2d.oo";
+import "core/render/gfx3d_raster.oo";
+
+fn oo3d_num(tok: String, def_v: Int) -> Int {
+    let r: Result[Int, String] = frame_calc_eval(str_trim(tok));
+    return match r { Ok(v) => v, Err(_) => def_v };
+}
+
+fn oo3d_add_default_scene(pal: FramePalette, tris: List[Tri3D]) -> List[Tri3D] {
+    let mut out: List[Tri3D] = tris;
+    let b1: List[Tri3D] = oo3d_box_tris(0, 0, 0, 98304, 98304, 98304, pal.accent);
+    let b2: List[Tri3D] = oo3d_box_tris(0 - 78643, 0 - 32768, 32768, 45875, 45875, 45875, pal.ok);
+    let mut i: Int = 0;
+    while i < list_len(b1) {
+        out = list_push(out, list_get(b1, i));
+        i = i + 1;
+    }
+    let mut j: Int = 0;
+    while j < list_len(b2) {
+        out = list_push(out, list_get(b2, j));
+        j = j + 1;
+    }
+    return out;
+}
+
+fn oo3d_parse_box(pal: FramePalette, args: List[String], tris: List[Tri3D]) -> List[Tri3D] {
+    if list_len(args) < 6 { return tris; }
+    let col: Int = if list_len(args) >= 7 { oo3d_num(list_get(args, 6), pal.accent) } else { pal.accent };
+    let bt: List[Tri3D] = oo3d_box_tris(
+        oo3d_num(list_get(args, 0), 0), oo3d_num(list_get(args, 1), 0), oo3d_num(list_get(args, 2), 0),
+        oo3d_num(list_get(args, 3), 65536), oo3d_num(list_get(args, 4), 65536), oo3d_num(list_get(args, 5), 65536), col);
+    let mut out: List[Tri3D] = tris;
+    let mut i: Int = 0;
+    while i < list_len(bt) {
+        out = list_push(out, list_get(bt, i));
+        i = i + 1;
+    }
+    return out;
+}
+
+fn oo3d_parse_tri(pal: FramePalette, args: List[String], tris: List[Tri3D]) -> List[Tri3D] {
+    if list_len(args) < 9 { return tris; }
+    let col: Int = if list_len(args) >= 10 { oo3d_num(list_get(args, 9), pal.ok) } else { pal.ok };
+    let t: Tri3D = Tri3D {
+        ax: oo3d_num(list_get(args, 0), 0), ay: oo3d_num(list_get(args, 1), 0), az: oo3d_num(list_get(args, 2), 0),
+        bx: oo3d_num(list_get(args, 3), 65536), by: oo3d_num(list_get(args, 4), 0), bz: oo3d_num(list_get(args, 5), 0),
+        cx: oo3d_num(list_get(args, 6), 0), cy: oo3d_num(list_get(args, 7), 65536), cz: oo3d_num(list_get(args, 8), 0),
+        col: col
+    };
+    return list_push(tris, t);
+}
+
+pub fn oo3d_render_pane_fb(fr: &FsReadCap, pal: FramePalette, p: FramePane, vw: Int, vh: Int) -> Fb3D {
+    let mut raw: String = p.source;
+    if str_ends_with(raw, ".o3d") || str_ends_with(raw, ".ooe3d") {
+        if path_exists(fr, raw) {
+            raw = match read_file(fr, raw) { Ok(s) => s, Err(_) => raw };
+        }
+    }
+    let norm: String = str_replace(raw, "\n", ";");
+    let lines: List[String] = str_split(norm, ";");
+    let wire: Bool = str_contains(p.props, "wire") || p.source == "wire";
+    let mut cam: Cam3D = Cam3D {
+        w: vw, h: vh, yaw: 8192, pitch: 5461, dist: 262144,
+        tx: 0, ty: 0, tz: 0, fov: 65536, wire: wire
+    };
+    let mut tris: List[Tri3D] = list_new();
+    let mut i: Int = 0;
+    while i < list_len(lines) {
+        let ln: String = str_trim(list_get(lines, i));
+        let sp: Int = str_index_of(ln, " ");
+        let op: String = if sp > 0 { str_trim(str_slice(ln, 0, sp)) } else { ln };
+        let rest: String = if sp > 0 { str_trim(str_slice(ln, sp + 1, chars_len(ln))) } else { "" };
+        if op == "box" { tris = oo3d_parse_box(pal, str_split(rest, ","), tris); }
+        else if op == "tri" { tris = oo3d_parse_tri(pal, str_split(rest, ","), tris); }
+        else if op == "cam" {
+            let ca: List[String] = str_split(rest, ",");
+            if list_len(ca) >= 3 {
+                cam.yaw = oo3d_num(list_get(ca, 0), cam.yaw);
+                cam.pitch = oo3d_num(list_get(ca, 1), cam.pitch);
+                cam.dist = oo3d_num(list_get(ca, 2), cam.dist);
+            }
+        }
+        i = i + 1;
+    }
+    if list_len(tris) == 0 { tris = oo3d_add_default_scene(pal, tris); }
+    let mut fb: Fb3D = oo3d_fb_new(vw, vh, pal.bg);
+    let ldir: V3 = oo3d_v3_norm(V3 { x: 65536, y: 98304, z: 131072 });
+    oo3d_raster_scene(&mut fb, cam, tris, ldir, 19661);
+    return fb;
+}
+
+pub fn paint_3d_pane(fr: &FsReadCap, c: &mut FrameCanvas, pal: FramePalette, r: UiRect, p: FramePane) {
+    let ox: Int = r.x + 12;
+    let oy: Int = r.y + 32;
+    let iw: Int = if r.w > 24 { r.w - 24 } else { 8 };
+    let ih: Int = if r.h > 44 { r.h - 44 } else { 8 };
+    let fb: Fb3D = oo3d_render_pane_fb(fr, pal, p, iw, ih);
+    let mut yy: Int = 0;
+    while yy < fb.h && yy < ih {
+        let mut xx: Int = 0;
+        while xx < fb.w && xx < iw {
+            fc_put(c, ox + xx, oy + yy, list_get(&fb.px, yy * fb.w + xx));
+            xx = xx + 1;
+        }
+        yy = yy + 1;
+    }
+    fc_sdf_rrect_stroke(c, ox, oy, iw, ih, 8, pal.border);
+    fc_draw_text_ellip(c, ox + 8, oy + 8, iw - 16, "3D Q16.16: " + p.source, pal.fg, 1);
+}

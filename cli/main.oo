@@ -1,91 +1,26 @@
 // # ooda-frame CLI Entrypoint
 //
-// Logline: Dispatches render, morph, eval, pin, unpin, pins, about, and version verbs for ooda-frame.
+// Logline: Dispatches run, render, morph, eval, pin, unpin, pins, about, and version verbs for ooda-frame.
 // Setup: Receives FsReadCap, FsWriteCap, ProcessCap, EnvCap from runtime; fails closed with exit 2 on bad args.
 // Beats:
-//   1. Parse global flags (--help, --version, about) and load/validate .oot Frame definitions.
-//   2. Execute render (PPM output), morph (AI/local delta patch), eval (calc), and pin store commands.
+//   1. Parse global flags (--help, --version, about [--json|--card]) and load/validate .oot Frame definitions.
+//   2. Execute run (Wayland/TUI), render (PPM), morph, eval (calc), and pin store commands.
 //   3. Refuse unknown subcommands, invalid flags, and bad paths cleanly.
 
 import "cli/about.oo";
+import "cli/cmds.oo";
 import "core/schema/frame_doc.oo";
-import "core/schema/validate.oo";
 import "core/morph/ai_morph.oo";
 import "core/calc/eval.oo";
 import "core/calc/extras.oo";
-import "core/render/frame_paint.oo";
-import "core/runtime/wl_host.oo";
 import "core/pin/store.oo";
 
 fn cli_usage() {
     println("ooda-frame v0.2.0 — AI-morphed universal native viewport");
     println("usage: ooda-frame run|render|morph|eval|conv|stats|pin|unpin|pins|about [args]");
-    println("  run <file.oot> [--size WxH]   | render <file.oot> -o <out.ppm>");
-    println("  morph <file.oot> <prompt>     | eval <expr> | conv <n> <u> <u> | stats <csv>");
-    println("  pin/unpin/pins                | about [--json]");
-}
-
-fn load_valid_doc(fr: &FsReadCap, path: String) -> Result[FrameDoc, String] {
-    if !frame_path_safe(path) || !path_exists(fr, path) {
-        return Err("cannot read frame file: " + path);
-    }
-    let rr: Result[String, String] = read_file(fr, path);
-    if rr.is_err() {
-        return Err("read error: " + path);
-    }
-    let pr: Result[FrameDoc, String] = frame_parse(match rr { Ok(s) => s, Err(_) => "" });
-    if pr.is_err() {
-        return pr;
-    }
-    let doc: FrameDoc = match pr { Ok(d) => d, Err(_) => frame_doc_default() };
-    let vr: Result[Bool, String] = frame_validate(doc);
-    if vr.is_err() {
-        return Err(match vr { Ok(_) => "", Err(e) => e });
-    }
-    return Ok(doc);
-}
-
-fn parse_size_arg(s: String) -> List[Int] {
-    let x: Int = str_index_of(s, "x");
-    if x <= 0 { return [640, 400]; }
-    let w: Int = match frame_calc_eval(str_slice(s, 0, x)) { Ok(v) => v, Err(_) => 640 };
-    let h: Int = match frame_calc_eval(str_slice(s, x + 1, chars_len(s))) { Ok(v) => v, Err(_) => 400 };
-    return [if w < 160 { 160 } else { w }, if h < 120 { 120 } else { h }];
-}
-
-fn cmd_render(fr: &FsReadCap, fw: &FsWriteCap, env: &EnvCap, args: List[String]) -> Int {
-    let n: Int = list_len(args);
-    if (n != 4 && n != 6) || list_get(args, 2) != "-o" {
-        println("usage: ooda-frame render <file.oot> -o <out.ppm> [--size WxH]");
-        return 2;
-    }
-    let mut rw: Int = 640;
-    let mut rh: Int = 400;
-    if n == 6 {
-        if list_get(args, 4) != "--size" { return 2; }
-        let sz: List[Int] = parse_size_arg(list_get(args, 5));
-        rw = list_get(sz, 0);
-        rh = list_get(sz, 1);
-    }
-    let dr: Result[FrameDoc, String] = load_valid_doc(fr, list_get(args, 1));
-    if dr.is_err() {
-        let e_msg: String = match dr { Ok(_) => "", Err(e) => e };
-        println("ooda-frame render: " + e_msg);
-        return 2;
-    }
-    let out_p: String = list_get(args, 3);
-    if !frame_path_safe(out_p) {
-        println("ooda-frame render: rejected output path");
-        return 2;
-    }
-    let doc: FrameDoc = match dr { Ok(d) => d, Err(_) => frame_doc_default() };
-    let pr: Result[Bool, String] = frame_paint_to_ppm(fr, fw, env, doc, out_p, rw, rh);
-    if pr.is_err() {
-        println("ooda-frame render: " + match pr { Ok(_) => "", Err(e) => e });
-        return 1;
-    }
-    println("rendered " + out_p);
-    return 0;
+    println("  run <file.oot> [--size WxH] [--tui] | render <file.oot> -o <out.ppm>");
+    println("  morph <file.oot> <prompt>           | eval <expr> | conv <n> <u> <u> | stats <csv>");
+    println("  pin/unpin/pins                      | about [--json|--card]");
 }
 
 fn cmd_morph(fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap, env: &EnvCap, args: List[String]) -> Int {
@@ -175,30 +110,6 @@ fn cmd_pins(fr: &FsReadCap, fw: &FsWriteCap, env: &EnvCap, args: List[String]) -
     return 0;
 }
 
-fn cmd_run(fs: &FsCap, fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap,
-    env: &EnvCap, ffi: &FfiCap, args: List[String]) -> Int {
-    let n: Int = list_len(args);
-    if n != 2 && n != 4 {
-        println("usage: ooda-frame run <file.oot> [--size WxH]");
-        return 2;
-    }
-    let mut rw: Int = 640;
-    let mut rh: Int = 400;
-    if n == 4 {
-        if list_get(args, 2) != "--size" { return 2; }
-        let sz: List[Int] = parse_size_arg(list_get(args, 3));
-        rw = list_get(sz, 0);
-        rh = list_get(sz, 1);
-    }
-    let dr: Result[FrameDoc, String] = load_valid_doc(fr, list_get(args, 1));
-    if dr.is_err() {
-        println("ooda-frame run: " + match dr { Ok(_) => "", Err(e) => e });
-        return 2;
-    }
-    let doc: FrameDoc = match dr { Ok(d) => d, Err(_) => frame_doc_default() };
-    return frame_run_wayland(fs, fr, fw, proc, env, ffi, doc, (rw << 16) | rh);
-}
-
 pub fn main(fs: &FsCap, fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap,
     env: &EnvCap, ffi: &FfiCap, args: List[String]) -> Result[Int, String] {
     if list_len(args) == 0 || list_get(args, 0) == "--help" || list_get(args, 0) == "-h" {
@@ -212,7 +123,12 @@ pub fn main(fs: &FsCap, fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap,
     }
     if sub == "about" {
         let js: Bool = list_len(args) == 2 && list_get(args, 1) == "--json";
-        if list_len(args) > 2 || (list_len(args) == 2 && !js) { return Ok(2); }
+        let card: Bool = list_len(args) == 2 && list_get(args, 1) == "--card";
+        if list_len(args) > 2 || (list_len(args) == 2 && !js && !card) { return Ok(2); }
+        if card {
+            frame_about_card();
+            return Ok(0);
+        }
         frame_about_print(js);
         return Ok(0);
     }

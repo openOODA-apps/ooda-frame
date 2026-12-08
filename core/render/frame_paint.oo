@@ -1,38 +1,62 @@
-// # ooda-frame Responsive Compositor & Theme-Aware Pane Renderer
+// # ooda-frame GNOME HIG Compositor & 2D/3D Theme-Aware Pane Renderer
 //
-// Logline: Paints the 4-zone ooda-os Frame skeleton and all 8 clipped/wrapped pane primitives at any (w, h).
-// Setup: Imports layout.oo, theme_sync.oo, text_box.oo, img_dec.oo, and eval.oo; zero overflow outside panes.
+// Logline: Paints the 46px GNOME HIG HeaderBar, 12px rounded pane cards, 8px buttons, 999px pills, and 2D/3D viewports.
+// Setup: Imports layout.oo, theme_sync.oo, text_box.oo, img_dec.oo, gfx2d_pane.oo, and gfx3d_pane.oo.
 // Beats:
-//   1. Render 32px header with Trust Pills + [PINNED] badge, responsive panes, optional morph strip, and 24px footer.
-//   2. Enforce per-pane fc_set_clip, fc_draw_text_ellip in headers/tables, and fc_draw_text_wrap in text/terminal.
-//   3. Export P6 PPM via frame_paint_to_ppm at any requested (w, h).
+//   1. Render 46px HeaderBar with centered title, 999px Trust Pills, and 26px footer with 1px hairlines.
+//   2. Render 12px SDF rounded pane cards with strict per-pane clip rects and 8px button radii.
+//   3. Dispatch calc, controls, table, chart, image, 2d (SDF), 3d/gpu (Q16.16 raster), and terminal panes.
 
 import "core/schema/frame_doc.oo";
 import "core/calc/eval.oo";
-import "core/render/canvas.oo";
 import "core/render/text_box.oo";
 import "core/render/layout.oo";
 import "core/render/theme_sync.oo";
 import "core/render/img_dec.oo";
+import "core/render/gfx2d_pane.oo";
+import "core/render/gfx3d_pane.oo";
+
+fn paint_header_bar(c: &mut FrameCanvas, pal: FramePalette, sk: FrameSkeleton, doc: FrameDoc) {
+    let hh: Int = sk.header.h;
+    fc_fill_rect(c, sk.header.x, sk.header.y, sk.header.w, hh, pal.surface);
+    fc_fill_rect(c, 0, hh - 1, c.w, 1, pal.border);
+    let cy: Int = (hh - 20) / 2;
+    let ty: Int = (hh - 7) / 2;
+    fc_sdf_rrect_fill(c, 12, cy, 76, 20, 999, pal.bg);
+    fc_sdf_rrect_stroke(c, 12, cy, 76, 20, 999, pal.border);
+    fc_draw_text_ellip(c, 20, ty, 60, "ooda-frame", pal.accent, 1);
+    let pill_txt: String = "[" + doc.caps + "]";
+    let pw: Int = chars_len(pill_txt) * 6 + 16;
+    let px: Int = c.w - pw - 12;
+    if px > 100 {
+        fc_sdf_rrect_fill(c, px, cy, pw, 20, 999, pal.bg);
+        fc_sdf_rrect_stroke(c, px, cy, pw, 20, 999, pal.accent);
+        fc_draw_text_ellip(c, px + 8, ty, pw - 16, pill_txt, pal.accent, 1);
+    }
+    let avail: Int = if px > 120 { px - 108 } else { c.w - 108 };
+    let tw: Int = chars_len(doc.title) * 6;
+    let tx: Int = if tw < avail { (c.w - tw) / 2 } else { 98 };
+    fc_draw_text_ellip(c, if tx < 98 { 98 } else { tx }, ty, avail, doc.title, pal.fg, 1);
+}
 
 fn paint_pane_box(c: &mut FrameCanvas, pal: FramePalette, r: UiRect, title: String) {
     fc_set_clip(c, r.x, r.y, r.w, r.h);
-    fc_fill_rect(c, r.x, r.y, r.w, r.h, pal.surface);
-    fc_stroke_rect(c, r.x, r.y, r.w, r.h, pal.border);
-    fc_fill_rect(c, r.x + 1, r.y + 1, r.w - 2, 18, pal.border);
-    fc_draw_text_ellip(c, r.x + 8, r.y + 6, r.w - 16, title, pal.accent, 1);
-    fc_set_clip(c, r.x + 2, r.y + 20, if r.w > 4 { r.w - 4 } else { 0 }, if r.h > 22 { r.h - 22 } else { 0 });
+    fc_sdf_rrect_fill(c, r.x, r.y, r.w, r.h, 12, pal.surface);
+    fc_sdf_rrect_stroke(c, r.x, r.y, r.w, r.h, 12, pal.border);
+    fc_fill_rect(c, r.x + 12, r.y + 24, if r.w > 24 { r.w - 24 } else { 0 }, 1, pal.border);
+    fc_draw_text_ellip(c, r.x + 12, r.y + 9, if r.w > 24 { r.w - 24 } else { 0 }, title, pal.accent, 1);
+    fc_set_clip(c, r.x + 2, r.y + 26, if r.w > 4 { r.w - 4 } else { 0 }, if r.h > 28 { r.h - 28 } else { 0 });
 }
 
 fn paint_calc_pane(c: &mut FrameCanvas, pal: FramePalette, r: UiRect, p: FramePane) {
-    fc_draw_text_ellip(c, r.x + 10, r.y + 26, r.w - 20, "EXPR: " + p.source, pal.fg, 1);
+    fc_draw_text_ellip(c, r.x + 12, r.y + 32, r.w - 24, "EXPR: " + p.source, pal.fg, 1);
     let res: Result[Int, String] = frame_calc_eval(p.source);
     if res.is_ok() {
         let v: Int = match res { Ok(n) => n, Err(_) => 0 };
-        fc_draw_text_ellip(c, r.x + 10, r.y + 44, r.w - 20, "= " + v.to_string(), pal.accent, 2);
-        if r.h >= 84 { fc_draw_text_ellip(c, r.x + 10, r.y + 68, r.w - 20, "HEX: " + frame_to_hex(v), pal.fg, 1); }
+        fc_draw_text_ellip(c, r.x + 12, r.y + 50, r.w - 24, "= " + v.to_string(), pal.accent, 2);
+        if r.h >= 92 { fc_draw_text_ellip(c, r.x + 12, r.y + 74, r.w - 24, "HEX: " + frame_to_hex(v), pal.fg, 1); }
     } else {
-        fc_draw_text_ellip(c, r.x + 10, r.y + 44, r.w - 20, "ERR", pal.err, 2);
+        fc_draw_text_ellip(c, r.x + 12, r.y + 50, r.w - 24, "ERR", pal.err, 2);
     }
 }
 
@@ -41,16 +65,16 @@ fn paint_controls_pane(c: &mut FrameCanvas, pal: FramePalette, r: UiRect, p: Fra
     let mut cols: Int = if r.w < 180 { 2 } else { 4 };
     if list_len(toks) < cols { cols = list_len(toks); }
     if cols < 1 { cols = 1; }
-    let bw: Int = (r.w - 20 - (cols - 1) * 6) / cols;
-    let bh: Int = 22;
+    let bw: Int = (r.w - 24 - (cols - 1) * 6) / cols;
+    let bh: Int = 24;
     let mut i: Int = 0;
     while i < list_len(toks) && i < 16 {
-        let bx: Int = r.x + 10 + (i % cols) * (bw + 6);
-        let by: Int = r.y + 26 + (i / cols) * (bh + 6);
-        if by + bh < r.y + r.h - 4 && bw >= 12 {
-            fc_fill_rect(c, bx, by, bw, bh, pal.bg);
-            fc_stroke_rect(c, bx, by, bw, bh, pal.accent);
-            fc_draw_text_ellip(c, bx + 5, by + 7, bw - 10, list_get(toks, i), pal.fg, 1);
+        let bx: Int = r.x + 12 + (i % cols) * (bw + 6);
+        let by: Int = r.y + 32 + (i / cols) * (bh + 6);
+        if by + bh < r.y + r.h - 6 && bw >= 12 {
+            fc_sdf_rrect_fill(c, bx, by, bw, bh, 8, pal.bg);
+            fc_sdf_rrect_stroke(c, bx, by, bw, bh, 8, pal.accent);
+            fc_draw_text_ellip(c, bx + 6, by + 8, bw - 12, list_get(toks, i), pal.fg, 1);
         }
         i = i + 1;
     }
@@ -60,17 +84,17 @@ fn paint_table_pane(c: &mut FrameCanvas, pal: FramePalette, r: UiRect, p: FrameP
     let rows: List[String] = str_split(p.source, ";");
     if list_len(rows) == 0 { return; }
     let ncols: Int = list_len(str_split(list_get(rows, 0), ","));
-    let col_w: Int = if ncols > 0 { (r.w - 16) / ncols } else { r.w - 16 };
+    let col_w: Int = if ncols > 0 { (r.w - 24) / ncols } else { r.w - 24 };
     let mut i: Int = 0;
     while i < list_len(rows) {
-        let ry: Int = r.y + 26 + i * 14;
-        if ry + 10 >= r.y + r.h - 4 { return; }
+        let ry: Int = r.y + 32 + i * 16;
+        if ry + 10 >= r.y + r.h - 6 { return; }
         let col: Int = if i == 0 { pal.accent } else { pal.fg };
         let cols: List[String] = str_split(list_get(rows, i), ",");
         let mut ci: Int = 0;
         while ci < list_len(cols) && ci < ncols {
-            let cx: Int = r.x + 8 + ci * col_w;
-            if ci > 0 { fc_fill_rect(c, cx - 4, ry - 1, 1, 10, pal.border); }
+            let cx: Int = r.x + 12 + ci * col_w;
+            if ci > 0 { fc_fill_rect(c, cx - 6, ry - 1, 1, 10, pal.border); }
             fc_draw_text_ellip(c, cx, ry, if col_w > 8 { col_w - 8 } else { 0 }, str_trim(list_get(cols, ci)), col, 1);
             ci = ci + 1;
         }
@@ -83,14 +107,14 @@ fn paint_chart_img_other(fr: &FsReadCap, c: &mut FrameCanvas, pal: FramePalette,
         let pts: List[String] = str_split(p.source, ",");
         let n: Int = list_len(pts);
         if n == 0 { return; }
-        let bw: Int = (r.w - 20) / n;
-        let max_h: Int = if r.h > 40 { r.h - 40 } else { 10 };
+        let bw: Int = (r.w - 24) / n;
+        let max_h: Int = if r.h > 48 { r.h - 48 } else { 10 };
         let mut i: Int = 0;
         while i < n {
             let v0: Int = match frame_calc_eval(str_trim(list_get(pts, i))) { Ok(v) => v, Err(_) => 10 };
-            let v: Int = if v0 < 1 { 1 } else if v0 > 100 { 100 } else { v0 };
+            let v: Int = if v0 < 2 { 2 } else if v0 > 100 { 100 } else { v0 };
             let bh: Int = (v * max_h) / 100;
-            fc_fill_rect(c, r.x + 10 + i * bw, r.y + r.h - 10 - bh, if bw > 4 { bw - 3 } else { bw }, bh, pal.accent);
+            fc_sdf_rrect_fill(c, r.x + 12 + i * bw, r.y + r.h - 12 - bh, if bw > 4 { bw - 3 } else { bw }, bh, 4, pal.accent);
             i = i + 1;
         }
         return;
@@ -103,34 +127,29 @@ fn paint_chart_img_other(fr: &FsReadCap, c: &mut FrameCanvas, pal: FramePalette,
             let dec: Result[PngImage, String] = frame_img_decode(raw);
             if dec.is_ok() {
                 let img: PngImage = match dec { Ok(d) => d, Err(_) => png_image_empty() };
-                frame_img_blit_contain(c, &img, r.x + 6, r.y + 24, r.w - 12, r.h - 28);
+                frame_img_blit_contain(c, &img, r.x + 12, r.y + 32, r.w - 24, r.h - 44);
                 return;
             }
         }
-        fc_draw_text_wrap(c, r.x + 10, r.y + 28, r.w - 20, r.h - 34, "IMAGE: " + p.source, pal.fg, 1);
+        fc_draw_text_wrap(c, r.x + 12, r.y + 32, r.w - 24, r.h - 44, "IMAGE: " + p.source, pal.fg, 1);
         return;
     }
-    if p.kind == "gpu" {
-        let mut yy: Int = r.y + 24;
-        while yy < r.y + r.h - 6 {
-            let col: Int = ((yy * 3) % 180) * 65536 + ((yy * 5) % 200) * 256 + 180;
-            fc_fill_rect(c, r.x + 8, yy, r.w - 16, 4, col);
-            yy = yy + 6;
-        }
-        fc_draw_text_ellip(c, r.x + 12, r.y + 30, r.w - 24, "GPU: " + p.source, 16777215, 1);
+    if p.kind == "2d" {
+        paint_2d_pane(c, pal, r, p);
         return;
     }
-    fc_draw_text_wrap(c, r.x + 10, r.y + 26, r.w - 20, r.h - 32, "> " + p.source, pal.fg, 1);
+    if p.kind == "3d" || p.kind == "gpu" {
+        paint_3d_pane(fr, c, pal, r, p);
+        return;
+    }
+    fc_draw_text_wrap(c, r.x + 12, r.y + 32, r.w - 24, r.h - 44, "> " + p.source, pal.fg, 1);
 }
 
 pub fn frame_paint_doc(fr: &FsReadCap, env: &EnvCap, doc: FrameDoc, w: Int, h: Int) -> FrameCanvas {
     let pal: FramePalette = frame_palette_resolve(fr, env, doc.theme);
     let mut c: FrameCanvas = fc_new(w, h, pal.bg);
     let sk: FrameSkeleton = frame_skeleton_rects(c.w, c.h, false);
-    fc_fill_rect(&mut c, sk.header.x, sk.header.y, sk.header.w, sk.header.h, pal.surface);
-    fc_fill_rect(&mut c, 0, sk.header.h - 2, c.w, 2, pal.accent);
-    fc_draw_text_ellip(&mut c, 12, 11, c.w - 200, "[ooda-frame] " + doc.title, pal.fg, 1);
-    fc_draw_text_ellip(&mut c, c.w - 180, 11, 168, pal.name + " [" + doc.caps + "]", pal.accent, 1);
+    paint_header_bar(&mut c, pal, sk, doc);
     let rects: List[UiRect] = frame_layout_panes(sk.body, doc.layout, list_len(doc.panes));
     let mut i: Int = 0;
     while i < list_len(doc.panes) && i < list_len(&rects) {
@@ -145,8 +164,9 @@ pub fn frame_paint_doc(fr: &FsReadCap, env: &EnvCap, doc: FrameDoc, w: Int, h: I
     }
     fc_set_clip(&mut c, 0, 0, c.w, c.h);
     fc_fill_rect(&mut c, sk.footer.x, sk.footer.y, sk.footer.w, sk.footer.h, pal.surface);
-    fc_draw_text_ellip(&mut c, 12, sk.footer.y + 8, c.w - 24,
-        "[Ctrl+M] Morph  [Ctrl+P] Pin  [Tab] Focus  [Esc] Close  |  ooda-frame v0.2.0", pal.muted, 1);
+    fc_fill_rect(&mut c, 0, sk.footer.y, c.w, 1, pal.border);
+    fc_draw_text_ellip(&mut c, 12, sk.footer.y + 9, c.w - 24,
+        "[Ctrl+M] Morph  [Ctrl+P] Pin  [Tab] Focus  [Esc] Close  |  theme: " + pal.name, pal.muted, 1);
     return c;
 }
 

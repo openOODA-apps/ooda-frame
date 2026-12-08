@@ -11,7 +11,8 @@ import "core/schema/frame_doc.oo";
 
 pub fn frame_kind_ok(kind: String) -> Bool {
     return kind == "terminal" || kind == "table" || kind == "chart" || kind == "image" ||
-        kind == "gpu" || kind == "audio" || kind == "controls" || kind == "calc";
+        kind == "gpu" || kind == "audio" || kind == "controls" || kind == "calc" ||
+        kind == "2d" || kind == "3d";
 }
 
 pub fn frame_layout_ok(layout: String) -> Bool {

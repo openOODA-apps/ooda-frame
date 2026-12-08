@@ -1,0 +1,132 @@
+// # ooda-frame Q16.16 3D Z-Buffer Rasterizer (ooda-3d Inspired)
+//
+// Logline: Rasterizes projected 3D triangles and wireframes into a depth-buffered Fb3D framebuffer.
+// Setup: Imports core/render/gfx3d.oo; pure integer edge functions and Bresenham lines.
+// Beats:
+//   1. Allocate Fb3D pixel and Z-buffer lists with depth testing.
+//   2. Fill projected triangles with signed edge functions and affine depth interpolation.
+//   3. Draw wireframe edges and full triangle lists cleanly.
+
+import "core/render/gfx3d.oo";
+
+pub type Fb3D = struct { w: Int, h: Int, px: List[Int], zb: List[Int] };
+
+pub fn oo3d_fb_new(w: Int, h: Int, bg: Int) -> Fb3D {
+    let cw: Int = if w < 1 { 1 } else if w > 800 { 800 } else { w };
+    let ch: Int = if h < 1 { 1 } else if h > 600 { 600 } else { h };
+    let total: Int = cw * ch;
+    let mut px: List[Int] = list_new();
+    let mut zb: List[Int] = list_new();
+    let mut i: Int = 0;
+    while i < total {
+        px = list_push(px, bg);
+        zb = list_push(zb, 2147483647);
+        i = i + 1;
+    }
+    return Fb3D { w: cw, h: ch, px: px, zb: zb };
+}
+
+fn oo3d_edge(ax: Int, ay: Int, bx: Int, by: Int, px: Int, py: Int) -> Int {
+    return (bx - ax) * (py - ay) - (by - ay) * (px - ax);
+}
+
+fn oo3d_wire_seg(f: &mut Fb3D, x0: Int, y0: Int, x1: Int, y1: Int, col: Int) {
+    let mut ax: Int = x0;
+    let mut ay: Int = y0;
+    let dx: Int = if x1 > x0 { x1 - x0 } else { x0 - x1 };
+    let dy: Int = if y1 > y0 { y0 - y1 } else { y1 - y0 };
+    let sx: Int = if x0 < x1 { 1 } else { 0 - 1 };
+    let sy: Int = if y0 < y1 { 1 } else { 0 - 1 };
+    let mut err: Int = dx + dy;
+    let mut g: Int = 0;
+    while g < 2048 {
+        if ax >= 0 && ax < f.w && ay >= 0 && ay < f.h {
+            f.px = list_set(f.px, ay * f.w + ax, col);
+        }
+        if ax == x1 && ay == y1 { return; }
+        let e2: Int = err * 2;
+        if e2 >= dy {
+            err = err + dy;
+            ax = ax + sx;
+        }
+        if e2 <= dx {
+            err = err + dx;
+            ay = ay + sy;
+        }
+        g = g + 1;
+    }
+}
+
+fn oo3d_fill_tri(f: &mut Fb3D, pts: List[Int], col: Int) {
+    let ax: Int = list_get(pts, 0);
+    let ay: Int = list_get(pts, 1);
+    let ad: Int = list_get(pts, 2);
+    let bx: Int = list_get(pts, 3);
+    let by: Int = list_get(pts, 4);
+    let bd: Int = list_get(pts, 5);
+    let cx: Int = list_get(pts, 6);
+    let cy: Int = list_get(pts, 7);
+    let cd: Int = list_get(pts, 8);
+    let area: Int = oo3d_edge(ax, ay, bx, by, cx, cy);
+    if area == 0 { return; }
+    let neg: Int = if area < 0 { 0 - 1 } else { 1 };
+    let mut x0: Int = if bx < ax { bx } else { ax };
+    if cx < x0 { x0 = cx; }
+    let mut x1: Int = if bx > ax { bx } else { ax };
+    if cx > x1 { x1 = cx; }
+    let mut y0: Int = if by < ay { by } else { ay };
+    if cy < y0 { y0 = cy; }
+    let mut y1: Int = if by > ay { by } else { ay };
+    if cy > y1 { y1 = cy; }
+    if x0 < 0 { x0 = 0; }
+    if y0 < 0 { y0 = 0; }
+    if x1 >= f.w { x1 = f.w - 1; }
+    if y1 >= f.h { y1 = f.h - 1; }
+    let mut y: Int = y0;
+    while y <= y1 {
+        let mut e0: Int = oo3d_edge(ax, ay, bx, by, x0, y);
+        let mut e1: Int = oo3d_edge(bx, by, cx, cy, x0, y);
+        let mut e2: Int = oo3d_edge(cx, cy, ax, ay, x0, y);
+        let mut x: Int = x0;
+        while x <= x1 {
+            let z: Int = (e1 * ad + e2 * bd + e0 * cd) / area;
+            if e0 * neg >= 0 && e1 * neg >= 0 && e2 * neg >= 0 && z < list_get(&f.zb, y * f.w + x) {
+                f.px = list_set(f.px, y * f.w + x, col);
+                f.zb = list_set(f.zb, y * f.w + x, z);
+            }
+            e0 = e0 - (by - ay);
+            e1 = e1 - (cy - by);
+            e2 = e2 - (ay - cy);
+            x = x + 1;
+        }
+        y = y + 1;
+    }
+}
+
+fn oo3d_proj_tri(c: Cam3D, t: Tri3D) -> List[Int] {
+    let pa: List[Int] = oo3d_cam_project(c, V3 { x: t.ax, y: t.ay, z: t.az });
+    let pb: List[Int] = oo3d_cam_project(c, V3 { x: t.bx, y: t.by, z: t.bz });
+    let pc: List[Int] = oo3d_cam_project(c, V3 { x: t.cx, y: t.cy, z: t.cz });
+    if list_get(pa, 0) == 0 || list_get(pb, 0) == 0 || list_get(pc, 0) == 0 { return list_new(); }
+    return [list_get(pa, 1), list_get(pa, 2), list_get(pa, 3),
+        list_get(pb, 1), list_get(pb, 2), list_get(pb, 3),
+        list_get(pc, 1), list_get(pc, 2), list_get(pc, 3)];
+}
+
+pub fn oo3d_raster_scene(f: &mut Fb3D, c: Cam3D, tris: List[Tri3D], ldir: V3, ambient: Int) {
+    let mut i: Int = 0;
+    while i < list_len(tris) {
+        let t: Tri3D = list_get(tris, i);
+        let pts: List[Int] = oo3d_proj_tri(c, t);
+        if list_len(pts) == 9 {
+            if c.wire {
+                oo3d_wire_seg(f, list_get(pts, 0), list_get(pts, 1), list_get(pts, 3), list_get(pts, 4), t.col);
+                oo3d_wire_seg(f, list_get(pts, 3), list_get(pts, 4), list_get(pts, 6), list_get(pts, 7), t.col);
+                oo3d_wire_seg(f, list_get(pts, 6), list_get(pts, 7), list_get(pts, 0), list_get(pts, 1), t.col);
+            } else {
+                oo3d_fill_tri(f, pts, oo3d_tri_shade(t, ldir, ambient));
+            }
+        }
+        i = i + 1;
+    }
+}

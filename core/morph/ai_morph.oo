@@ -12,7 +12,7 @@ import "core/patch/delta.oo";
 
 pub fn morph_build_prompt(doc: FrameDoc, intent: String) -> String {
     return "Morph this .oot Frame using ONLY ~title/~theme/~layout/+pane/~pane/-pane ops.\n" +
-        "Allowed layouts: single,split_h,split_v,grid. Allowed kinds: terminal,table,chart,image,gpu,audio,controls,calc.\n" +
+        "Allowed layouts: single,split_h,split_v,grid. Allowed kinds: terminal,table,chart,image,gpu,audio,controls,calc,2d,3d.\n" +
         "Current:\n" + frame_serialize(doc) + "Request: " + intent;
 }
 
@@ -44,7 +44,13 @@ pub fn morph_synthesize_local(doc: FrameDoc, intent: String) -> String {
         patch = patch + "+pane wave|audio|440Hz sine + pulse scope|48kHz\n";
     }
     if str_contains(low, "gpu") || str_contains(low, "shader") {
-        patch = patch + "+pane shader|gpu|plasma-16bit|60fps\n";
+        patch = patch + "+pane shader|gpu|cube|60fps\n";
+    }
+    if str_contains(low, "2d") || str_contains(low, "sdf") {
+        patch = patch + "+pane canvas2d|2d|ring 48,44,24,4,accent;rrect 90,22,72,28,8,ok|sdf\n";
+    }
+    if str_contains(low, "3d") || str_contains(low, "cube") || str_contains(low, "mesh") {
+        patch = patch + "+pane viewport3d|3d|cube|q16.16\n";
     }
     if str_contains(low, "dark") {
         patch = patch + "~theme ooda-dark\n";

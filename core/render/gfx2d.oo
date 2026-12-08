@@ -1,0 +1,123 @@
+// # ooda-frame Native 2D SDF Rounded Rect & Blending (ooda-2d Inspired)
+//
+// Logline: Provides integer sqrt, alpha blending, and anti-aliased SDF rounded rectangles.
+// Setup: Self-contained integer SDF rasterizer over FrameCanvas; zero external repo imports.
+// Beats:
+//   1. Compute integer square root and alpha-blended FrameCanvas pixel writes.
+//   2. Rasterize anti-aliased SDF rounded rectangles (fill and 1px hairline stroke).
+
+import "core/render/canvas.oo";
+
+pub fn gfx2d_isqrt(n: Int) -> Int {
+    if n <= 0 { return 0; }
+    let mut lo: Int = 1;
+    let mut hi: Int = if n > 1073741824 { 1073741824 } else { n };
+    let mut ans: Int = 1;
+    while lo <= hi {
+        let mid: Int = lo + (hi - lo) / 2;
+        if mid <= n / mid {
+            ans = mid;
+            lo = mid + 1;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    return ans;
+}
+
+pub fn gfx2d_abs(v: Int) -> Int {
+    return if v < 0 { 0 - v } else { v };
+}
+
+pub fn fc_blend_put(c: &mut FrameCanvas, x: Int, y: Int, col: Int, cov: Int) {
+    if cov <= 0 || x < c.cx || y < c.cy || x >= c.cx + c.cw || y >= c.cy + c.ch { return; }
+    if cov >= 255 {
+        c.px = list_set(c.px, y * c.w + x, col);
+        return;
+    }
+    let bg: Int = list_get(&c.px, y * c.w + x);
+    let inv: Int = 255 - cov;
+    let r: Int = (((col >> 16) & 255) * cov + ((bg >> 16) & 255) * inv) / 255;
+    let g: Int = (((col >> 8) & 255) * cov + ((bg >> 8) & 255) * inv) / 255;
+    let b: Int = ((col & 255) * cov + (bg & 255) * inv) / 255;
+    c.px = list_set(c.px, y * c.w + x, ((r & 255) << 16) | ((g & 255) << 8) | (b & 255));
+}
+
+fn sdf_rrect_dist(xx: Int, yy: Int, cx2: Int, cy2: Int, bx: Int, by: Int, rs: Int) -> Int {
+    let dx: Int = gfx2d_abs(xx * 64 + 32 - cx2) - bx;
+    let dy: Int = gfx2d_abs(yy * 64 + 32 - cy2) - by;
+    let ax: Int = if dx > 0 { dx } else { 0 };
+    let ay: Int = if dy > 0 { dy } else { 0 };
+    let out_d: Int = if ax > 0 || ay > 0 { gfx2d_isqrt(ax * ax + ay * ay) } else { 0 };
+    let m_d: Int = if dx > dy { dx } else { dy };
+    let in_d: Int = if m_d < 0 { m_d } else { 0 };
+    return out_d + in_d - rs;
+}
+
+fn sdf_fill_row(c: &mut FrameCanvas, x: Int, y: Int, w: Int, h: Int, rad: Int, yy: Int, col: Int) {
+    let cx2: Int = x * 64 + w * 32;
+    let cy2: Int = y * 64 + h * 32;
+    let bx: Int = w * 32 - rad * 64;
+    let by: Int = h * 32 - rad * 64;
+    let rs: Int = rad * 64;
+    let in_y: Bool = yy >= y + rad + 1 && yy < y + h - rad - 1;
+    let mut xx: Int = x;
+    while xx < x + w {
+        if in_y || (xx >= x + rad + 1 && xx < x + w - rad - 1) {
+            fc_put(c, xx, yy, col);
+        } else {
+            let sd: Int = sdf_rrect_dist(xx, yy, cx2, cy2, bx, by, rs);
+            let cov: Int = if sd <= -32 { 255 } else if sd >= 32 { 0 } else { ((32 - sd) * 255) / 64 };
+            fc_blend_put(c, xx, yy, col, cov);
+        }
+        xx = xx + 1;
+    }
+}
+
+pub fn fc_sdf_rrect_fill(c: &mut FrameCanvas, x: Int, y: Int, w: Int, h: Int, r: Int, col: Int) {
+    if w <= 0 || h <= 0 { return; }
+    let max_r: Int = if w < h { w / 2 } else { h / 2 };
+    let rad: Int = if r < 0 { 0 } else if r > max_r { max_r } else { r };
+    if rad == 0 {
+        fc_fill_rect(c, x, y, w, h, col);
+        return;
+    }
+    let mut yy: Int = y;
+    while yy < y + h {
+        if yy >= c.cy && yy < c.cy + c.ch { sdf_fill_row(c, x, y, w, h, rad, yy, col); }
+        yy = yy + 1;
+    }
+}
+
+fn sdf_stroke_row(c: &mut FrameCanvas, x: Int, y: Int, w: Int, h: Int, rad: Int, yy: Int, col: Int) {
+    let cx2: Int = x * 64 + w * 32;
+    let cy2: Int = y * 64 + h * 32;
+    let bx: Int = w * 32 - rad * 64;
+    let by: Int = h * 32 - rad * 64;
+    let rs: Int = rad * 64;
+    let mut xx: Int = x;
+    while xx < x + w {
+        let edge: Bool = yy == y || yy == y + h - 1 || xx == x || xx == x + w - 1 ||
+            ((xx < x + rad + 2 || xx >= x + w - rad - 2) && (yy < y + rad + 2 || yy >= y + h - rad - 2));
+        if edge {
+            let ad: Int = gfx2d_abs(sdf_rrect_dist(xx, yy, cx2, cy2, bx, by, rs) + 32);
+            if ad < 40 { fc_blend_put(c, xx, yy, col, ((40 - ad) * 255) / 40); }
+        }
+        xx = xx + 1;
+    }
+}
+
+pub fn fc_sdf_rrect_stroke(c: &mut FrameCanvas, x: Int, y: Int, w: Int, h: Int, r: Int, col: Int) {
+    if w <= 1 || h <= 1 { return; }
+    let max_r: Int = if w < h { w / 2 } else { h / 2 };
+    let rad: Int = if r < 0 { 0 } else if r > max_r { max_r } else { r };
+    if rad == 0 {
+        fc_stroke_rect(c, x, y, w, h, col);
+        return;
+    }
+    let mut yy: Int = y;
+    while yy < y + h {
+        if yy >= c.cy && yy < c.cy + c.ch { sdf_stroke_row(c, x, y, w, h, rad, yy, col); }
+        yy = yy + 1;
+    }
+}
