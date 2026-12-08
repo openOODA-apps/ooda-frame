@@ -16,9 +16,41 @@ pub fn morph_build_prompt(doc: FrameDoc, intent: String) -> String {
         "Current:\n" + frame_serialize(doc) + "Request: " + intent;
 }
 
+fn morph_synth_apps(doc: FrameDoc, low: String) -> String {
+    let mut patch: String = "";
+    if str_contains(low, "clock") || str_contains(low, "timer") {
+        patch = patch + "~title World Clock + Timer\n~layout split_h\n";
+        if frame_find_pane(doc, "world") < 0 {
+            patch = patch + "+pane world|table|CITY,TIME,TZ;UTC,14:32,+0;NYC,09:32,-5;TYO,23:32,+9|world\n";
+        }
+        if frame_find_pane(doc, "actions") < 0 {
+            patch = patch + "+pane actions|controls|Start Pause Lap Reset Alarm|controls\n";
+        }
+    }
+    if str_contains(low, "calendar") || str_contains(low, "agenda") {
+        patch = patch + "~title Calendar + Agenda\n~layout split_h\n";
+        if frame_find_pane(doc, "month") < 0 {
+            patch = patch + "+pane month|table|Mo,Tu,We,Th,Fr,Sa,Su;30,01,02,03,04,05,06|2026-12\n";
+        }
+        if frame_find_pane(doc, "actions") < 0 {
+            patch = patch + "+pane actions|controls|Today Prev Next New-Event|controls\n";
+        }
+    }
+    if str_contains(low, "screenshot") || str_contains(low, "capture") {
+        patch = patch + "~title Screen Capture Studio\n~layout split_h\n";
+        if frame_find_pane(doc, "meta") < 0 {
+            patch = patch + "+pane meta|table|FIELD,VALUE;MODE,Region;RECT,1280x720;FORMAT,QOI/PNG|capture\n";
+        }
+        if frame_find_pane(doc, "actions") < 0 {
+            patch = patch + "+pane actions|controls|Region Window Full Copy Save|controls\n";
+        }
+    }
+    return patch;
+}
+
 pub fn morph_synthesize_local(doc: FrameDoc, intent: String) -> String {
     let low: String = to_lowercase(intent);
-    let mut patch: String = "";
+    let mut patch: String = morph_synth_apps(doc, low);
     if str_contains(low, "calc") || str_contains(low, "calculator") {
         patch = patch + "~title Calculator\n~layout split_v\n";
         if frame_find_pane(doc, "display") < 0 {

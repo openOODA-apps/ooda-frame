@@ -26,7 +26,7 @@ pub fn frame_about_card() {
     println("OOCARD1");
     println("name=ooda-frame");
     println("tagline=Universal low-token AI-morphed native viewport with pinnable .oot apps, 2D/3D panes, and GNOME HIG + TUI");
-    println("intents=ui,frame,viewport,gui,tui,2d,3d,calc,viewer,morph,pin");
+    println("intents=ui,frame,viewport,gui,tui,2d,3d,calc,clock,calendar,screenshot,viewer,morph,pin");
     println("verbs=run,render,morph,eval,conv,stats,pin,unpin,pins,about");
     println("caps=FsRead,FsWrite,Fs,Process,Env,Ffi");
     println("connects=ooda-theme,ooda-standard,ooda-inference,ooda-2d,ooda-3d");

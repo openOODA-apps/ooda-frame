@@ -45,6 +45,35 @@ fn make_test_qoi() -> String {
     return bytes_to_str(bytes_push(b, 1));
 }
 
+fn test_frame_file(fr: &FsReadCap, fw: &FsWriteCap, env: &EnvCap, path: String, ppm_p: String) -> Bool {
+    let raw: String = match read_file(fr, path) { Ok(s) => s, Err(_) => "" };
+    if raw == "" { return false; }
+    let pr: Result[FrameDoc, String] = frame_parse(raw);
+    if pr.is_err() { return false; }
+    let doc: FrameDoc = match pr { Ok(d) => d, Err(_) => frame_doc_default() };
+    if frame_validate(doc).is_err() { return false; }
+    let rr: Result[Bool, String] = frame_paint_to_ppm(fr, fw, env, doc, ppm_p, 640, 400);
+    if rr.is_err() || !path_exists(fr, ppm_p) || file_size(fr, ppm_p) <= 768000 { return false; }
+    return frame_run_tui(fr, env, doc, 76) == 0;
+}
+
+fn test_consolidated_apps(fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap, env: &EnvCap, sbox: String) -> Int {
+    let mut k: Int = 0;
+    let presets: List[String] = pin_builtin_presets();
+    let d0: FrameDoc = frame_doc_default();
+    let mc: Result[FrameDoc, String] = frame_morph_apply(proc, env, d0, "world clock timer");
+    let ml: Result[FrameDoc, String] = frame_morph_apply(proc, env, d0, "calendar agenda");
+    let ms: Result[FrameDoc, String] = frame_morph_apply(proc, env, d0, "screenshot capture");
+    k = k + ok(list_len(presets) >= 9 && mc.is_ok() && ml.is_ok() && ms.is_ok(),
+        "builtin presets & local morph support clock, calendar, screenshot");
+    let c_ok: Bool = test_frame_file(fr, fw, env, "frames/clock.oot", sbox + "/clock.ppm");
+    let l_ok: Bool = test_frame_file(fr, fw, env, "frames/calendar.oot", sbox + "/calendar.ppm");
+    let s_ok: Bool = test_frame_file(fr, fw, env, "frames/screenshot.oot", sbox + "/screenshot.ppm");
+    k = k + ok(c_ok && l_ok && s_ok,
+        "clock, calendar, and screenshot .oot frames parse, render 640x400 PPM, and run TUI");
+    return k;
+}
+
 pub fn main(fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap, env: &EnvCap, _args: List[String]) -> Result[Int, String] {
     let mut n: Int = 0;
     let sbox: String = "/tmp/ooda-frame-func-test";
@@ -102,7 +131,8 @@ pub fn main(fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap, env: &EnvCap, _a
     n = n + ok(gfx_r.is_ok() && frame_validate(gfx_doc).is_ok() && gpr.is_ok() &&
         path_exists(fr, gfx_ppm) && file_size(fr, gfx_ppm) > 768000 && tui_rc == 0,
         "2d + 3d panes validate, render to PPM, and run in TUI mode");
-    println("PASS: " + n.to_string() + "/10 assertions");
-    if n == 10 { return Ok(0); }
+    n = n + test_consolidated_apps(fr, fw, proc, env, sbox);
+    println("PASS: " + n.to_string() + "/12 assertions");
+    if n == 12 { return Ok(0); }
     return Err("functional suite failed");
 }

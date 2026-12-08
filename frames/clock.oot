@@ -1,0 +1,7 @@
+title=World Clock + Timer
+theme=system
+layout=split_h
+caps=FsRead,Env
+pane=world|table|CITY,TIME,TZ;UTC,14:32,+0;NYC,09:32,-5;LON,14:32,+0;TYO,23:32,+9;BER,15:32,+1;SYD,01:32,+11|world
+pane=timer|terminal|Stopwatch: 00:14.82 [RUNNING] Lap 1: 00:04.10 Lap 2: 00:05.35 Timer: 25:00 Alarm: 07:30|stopwatch
+pane=actions|controls|Start Pause Lap Reset Alarm|controls

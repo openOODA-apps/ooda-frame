@@ -1,0 +1,7 @@
+title=Screen Capture Studio
+theme=system
+layout=split_h
+caps=FsRead,Env
+pane=preview|image|/system/share/ooda-theme/assets/tokyo-night-dark.qoi|fit=contain
+pane=meta|table|FIELD,VALUE;MODE,Region;RECT,1280x720;DELAY,0s;FORMAT,QOI/PNG;CURSOR,Hidden|capture
+pane=actions|controls|Region Window Full Copy Save|controls

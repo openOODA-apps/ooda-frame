@@ -1,0 +1,7 @@
+title=Calendar + Agenda
+theme=system
+layout=split_h
+caps=FsRead,Env
+pane=month|table|Mo,Tu,We,Th,Fr,Sa,Su;30,01,02,03,04,05,06;07,08,09,10,11,12,13;14,15,16,17,18,19,20;21,22,23,24,25,26,27;28,29,30,31,01,02,03|2026-12
+pane=agenda|table|TIME,EVENT,LOC;09:00,Standup,RoomA;11:30,Design,Lab2;14:00,Verify,Build;16:30,Sync,Cloud|events
+pane=actions|controls|Today Prev Next New-Event|controls
