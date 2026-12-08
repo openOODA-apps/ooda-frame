@@ -12,6 +12,7 @@ import "core/schema/validate.oo";
 import "core/patch/delta.oo";
 import "core/morph/ai_morph.oo";
 import "core/calc/eval.oo";
+import "core/calc/extras.oo";
 import "core/render/frame_paint.oo";
 import "core/pin/store.oo";
 import "ooda-standard/fs/os/fs/fs.oo";
@@ -47,9 +48,15 @@ pub fn main(fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap, env: &EnvCap, _a
     let mut n: Int = 0;
     let sbox: String = "/tmp/ooda-frame-func-test";
     let _mk: Result[Void, String] = fs_mkdir_p(fw, sbox + "/frames");
-    let c_val: Result[Int, String] = frame_calc_eval("(1920 * 1080) / 16");
-    n = n + ok(c_val.is_ok() && (match c_val { Ok(v) => v, Err(_) => 0 }) == 129600 &&
-        frame_to_hex(129600) == "0x1fa40", "calc evaluator computes 129600 / 0x1fa40");
+    let c_val: Result[Int, String] = frame_calc_eval("0x800 + (1920 * 1080) / 16");
+    n = n + ok(c_val.is_ok() && (match c_val { Ok(v) => v, Err(_) => 0 }) == 131648 &&
+        frame_to_hex(131648) == "0x20240" && frame_to_bin(10) == "0b1010",
+        "calc evaluator computes 0x800 + (1920*1080)/16 & bin/oct");
+    let u_r: Result[String, String] = frame_unit_conv(100, "km", "mi");
+    let s_r: Result[String, String] = frame_stats_summary("10,20,30,40");
+    n = n + ok(u_r.is_ok() && (match u_r { Ok(s) => s, Err(_) => "" }) == "62 mi" &&
+        s_r.is_ok() && str_contains(match s_r { Ok(s) => s, Err(_) => "" }, "mean=25"),
+        "calc unit converter & stats summary pass");
     let d0: FrameDoc = frame_doc_default();
     let dp: Result[FrameDoc, String] = frame_apply_patch(d0, "~layout split_h\n+pane c|chart|10,40,80|spark\n");
     n = n + ok(frame_validate(d0).is_ok() && dp.is_ok(), "default FrameDoc validates & delta patch applies");
@@ -58,14 +65,23 @@ pub fn main(fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap, env: &EnvCap, _a
         "local morph converts blank Frame to calculator");
     let qoi_p: String = sbox + "/test.qoi";
     let _wq: Result[Void, String] = write_file(fw, qoi_p, make_test_qoi());
-    let pv_oot: String = "title=Picture Viewer\ntheme=ooda-dark\nlayout=split_h\ncaps=FsRead\npane=view|image|" +
-        qoi_p + "|fit\npane=info|table|K|V;W|2;H|2|ok\n";
+    let pv_oot: String = "title=Picture Viewer\ntheme=system\nlayout=split_h\ncaps=FsRead\npane=view|image|" +
+        qoi_p + "|fit\npane=info|table|K,V;W,2;H,2|ok\n";
     let pv_r: Result[FrameDoc, String] = frame_parse(pv_oot);
     n = n + ok(pv_r.is_ok(), "parse picture-viewer .oot");
     let ppm_p: String = sbox + "/pv.ppm";
-    let pr: Result[Bool, String] = frame_paint_to_ppm(fr, fw, match pv_r { Ok(d) => d, Err(_) => d0 }, ppm_p);
+    let pr: Result[Bool, String] = frame_paint_to_ppm(fr, fw, env, match pv_r { Ok(d) => d, Err(_) => d0 }, ppm_p, 640, 400);
     n = n + ok(pr.is_ok() && path_exists(fr, ppm_p) && file_size(fr, ppm_p) > 768000,
         "render picture-viewer with decoded QOI image to 640x400 PPM");
+    let sk_narrow: FrameSkeleton = frame_skeleton_rects(320, 480, false);
+    let rects_n: List[UiRect] = frame_layout_panes(sk_narrow.body, "split_h", 2);
+    let r0: UiRect = list_get(&rects_n, 0);
+    let r1: UiRect = list_get(&rects_n, 1);
+    n = n + ok(list_len(&rects_n) == 2 && r1.y > r0.y && r0.w == r1.w,
+        "narrow 320px BSP tile collapses split_h to split_v");
+    let ell: String = fc_fit_ellipsis("very_long_package_name", 60, 1);
+    n = n + ok(str_ends_with(ell, "...") && chars_len(ell) <= 10,
+        "fc_fit_ellipsis truncates overflowing text with '...'");
     let old_h: String = match env_get(env, "OODA_HOME") { Ok(s) => s, Err(_) => "" };
     let _sh: Result[String, String] = env_set(env, "OODA_HOME", sbox);
     let pin_r: Result[String, String] = pin_save(fr, fw, env, "calculator", match m1 { Ok(d) => d, Err(_) => d0 });
@@ -74,7 +90,7 @@ pub fn main(fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap, env: &EnvCap, _a
     let _rh: Result[String, String] = env_set(env, "OODA_HOME", old_h);
     n = n + ok(pin_r.is_ok() && list_len(pins) >= 1 && str_starts_with(list_get(pins, 0), "calculator|"),
         "pin_save, pin_list, and pin_remove work cleanly");
-    println("PASS: " + n.to_string() + "/6 assertions");
-    if n == 6 { return Ok(0); }
+    println("PASS: " + n.to_string() + "/9 assertions");
+    if n == 9 { return Ok(0); }
     return Err("functional suite failed");
 }

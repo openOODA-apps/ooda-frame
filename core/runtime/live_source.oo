@@ -1,0 +1,68 @@
+// # ooda-frame Safe Live Source & Trust Strip Action Runner
+//
+// Logline: Evaluates allowlisted read-only source=cmd:... probes and gates action= buttons behind inline confirm.
+// Setup: Zero shell invocation; strictly allowlisted argv-only probes and explicit Trust Strip confirmation.
+// Beats:
+//   1. frame_eval_source parses source=cmd:<probe> and runs allowlisted probes via sys_exec.
+//   2. frame_action_needs_confirm requires inline [Confirm]/[Cancel] before executing any action= verb.
+//   3. frame_action_execute dispatches confirmed safe actions (refresh, eval, preset) and returns status.
+
+import "ooda-standard/core/primitives/str.oo";
+
+pub type TrustActionState = struct {
+    pending: Bool,
+    label: String,
+    action: String,
+    status: String
+};
+
+pub fn trust_action_init() -> TrustActionState {
+    return TrustActionState { pending: false, label: "", action: "", status: "ready" };
+}
+
+pub fn frame_eval_source(proc: &ProcessCap, src: String) -> String {
+    if !str_starts_with(src, "cmd:") { return src; }
+    let probe: String = str_trim(str_slice(src, 4, chars_len(src)));
+    let mut r: Result[String, String] = Err("probe unavailable");
+    if probe == "uptime" {
+        r = sys_exec(proc, "/usr/bin/uptime", "-p");
+    } else if probe == "uname" {
+        r = sys_exec(proc, "/usr/bin/uname", "-sr");
+    } else if probe == "hostname" {
+        r = sys_exec(proc, "/usr/bin/hostname");
+    } else if probe == "date" {
+        r = sys_exec(proc, "/usr/bin/date", "+%H:%M:%S");
+    } else { return "refused: probe '" + probe + "' not allowlisted"; }
+    if r.is_err() { return "probe unavailable"; }
+    let out: String = str_trim(match r { Ok(s) => s, Err(_) => "" });
+    return if out == "" { "(empty)" } else { out };
+}
+
+pub fn frame_action_request(st: &mut TrustActionState, label: String, action: String) {
+    st.pending = true;
+    st.label = label;
+    st.action = action;
+    st.status = "Confirm: " + label + " [" + action + "]?";
+}
+
+pub fn frame_action_cancel(st: &mut TrustActionState) {
+    st.pending = false;
+    st.status = "cancelled";
+}
+
+pub fn frame_action_confirm(st: &mut TrustActionState, proc: &ProcessCap) -> String {
+    if !st.pending { return "none"; }
+    let act: String = st.action;
+    st.pending = false;
+    if str_starts_with(act, "probe:") {
+        let res: String = frame_eval_source(proc, "cmd:" + str_slice(act, 6, chars_len(act)));
+        st.status = res;
+        return res;
+    }
+    if act == "refresh" || act == "clear" || act == "reset" {
+        st.status = "executed: " + act;
+        return st.status;
+    }
+    st.status = "refused: action '" + act + "' not allowlisted";
+    return st.status;
+}

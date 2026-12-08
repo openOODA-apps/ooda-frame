@@ -1,0 +1,117 @@
+// # ooda-frame Calculator Extras (Bases, Units & Stats)
+//
+// Logline: Provides binary/octal/hex formatting, unit conversion, and summary stats for Calculator Frame Pin.
+// Setup: Pure integer/scaled-decimal helpers; zero recursion, zero external dependencies.
+// Beats:
+//   1. frame_to_bin and frame_to_oct format 32/64-bit programmer readouts alongside hex.
+//   2. frame_unit_conv handles km<->mi, c<->f, kg<->lb, and byte/KB/MB/GB conversions.
+//   3. frame_stats_summary computes count, sum, mean, min, and max over comma-separated integers.
+
+pub fn frame_to_bin(v: Int) -> String {
+    if v == 0 { return "0b0"; }
+    let mut n: Int = v;
+    let mut sign: String = "";
+    if n < 0 {
+        sign = "-";
+        n = 0 - n;
+    }
+    let mut bits: String = "";
+    let mut i: Int = 0;
+    while n > 0 && i < 63 {
+        bits = (if (n & 1) != 0 { "1" } else { "0" }) + bits;
+        n = n >> 1;
+        i = i + 1;
+    }
+    return sign + "0b" + bits;
+}
+
+pub fn frame_to_oct(v: Int) -> String {
+    if v == 0 { return "0o0"; }
+    let mut n: Int = v;
+    let mut sign: String = "";
+    if n < 0 {
+        sign = "-";
+        n = 0 - n;
+    }
+    let mut out: String = "";
+    let mut i: Int = 0;
+    while n > 0 && i < 22 {
+        out = (n & 7).to_string() + out;
+        n = n >> 3;
+        i = i + 1;
+    }
+    return sign + "0o" + out;
+}
+
+fn calc_scale_fmt(v100: Int) -> String {
+    let mut neg: Bool = false;
+    let mut v: Int = v100;
+    if v < 0 {
+        neg = true;
+        v = 0 - v;
+    }
+    let whole: Int = v / 100;
+    let frac: Int = v % 100;
+    let f_str: String = if frac == 0 { "" }
+        else if (frac % 10) == 0 { "." + (frac / 10).to_string() }
+        else if frac < 10 { ".0" + frac.to_string() }
+        else { "." + frac.to_string() };
+    return (if neg { "-" } else { "" }) + whole.to_string() + f_str;
+}
+
+pub fn frame_unit_conv(val: Int, from_u: String, to_u: String) -> Result[String, String] {
+    if from_u == "km" && to_u == "mi" { return Ok(calc_scale_fmt(val * 62) + " mi"); }
+    if from_u == "mi" && to_u == "km" { return Ok(calc_scale_fmt(val * 161) + " km"); }
+    if from_u == "c" && to_u == "f" { return Ok(calc_scale_fmt(val * 180 + 3200) + " F"); }
+    if from_u == "f" && to_u == "c" { return Ok(calc_scale_fmt(((val - 32) * 500) / 9) + " C"); }
+    if from_u == "kg" && to_u == "lb" { return Ok(calc_scale_fmt(val * 220) + " lb"); }
+    if from_u == "lb" && to_u == "kg" { return Ok(calc_scale_fmt((val * 10000) / 220) + " kg"); }
+    if from_u == "mb" && to_u == "kb" { return Ok((val * 1024).to_string() + " KB"); }
+    if from_u == "gb" && to_u == "mb" { return Ok((val * 1024).to_string() + " MB"); }
+    return Err("unsupported unit pair: " + from_u + " -> " + to_u);
+}
+
+pub fn frame_stats_summary(csv: String) -> Result[String, String] {
+    let parts: List[String] = str_split(csv, ",");
+    if list_len(&parts) == 0 { return Err("empty stats input"); }
+    let mut sum: Int = 0;
+    let mut mn: Int = 0;
+    let mut mx: Int = 0;
+    let mut cnt: Int = 0;
+    let mut i: Int = 0;
+    while i < list_len(&parts) {
+        let s: String = str_trim(list_get(&parts, i));
+        i = i + 1;
+        if s == "" { continue; }
+        let mut neg: Bool = false;
+        let mut k: Int = 0;
+        if bytes_len(s) > 0 && byte_at(s, 0) == 45 {
+            neg = true;
+            k = 1;
+        }
+        let mut v: Int = 0;
+        let mut d: Int = 0;
+        while k < bytes_len(s) {
+            let b: Int = byte_at(s, k);
+            if b < 48 || b > 57 { return Err("non-integer in stats: " + s); }
+            v = v * 10 + (b - 48);
+            d = d + 1;
+            k = k + 1;
+        }
+        if d == 0 { return Err("bad integer in stats"); }
+        if neg { v = 0 - v; }
+        if cnt == 0 {
+            mn = v;
+            mx = v;
+        } else {
+            if v < mn { mn = v; }
+            if v > mx { mx = v; }
+        }
+        sum = sum + v;
+        cnt = cnt + 1;
+    }
+    if cnt == 0 { return Err("empty stats"); }
+    let mean: Int = sum / cnt;
+    return Ok("n=" + cnt.to_string() + " sum=" + sum.to_string() +
+        " mean=" + mean.to_string() + " min=" + mn.to_string() + " max=" + mx.to_string());
+}

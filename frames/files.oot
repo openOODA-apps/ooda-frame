@@ -1,0 +1,7 @@
+title=Files (Frame Pin)
+theme=system
+layout=split_h
+caps=FsRead,Env
+pane=places|table|PLACES,KIND;Home,dir;Projects,dir;openOODA-apps,dir;Documents,dir;Downloads,dir|sidebar
+pane=listing|table|NAME,KIND,SIZE;very_long_openooda_release_manifest_v0_2_0.oot,oot,4.2K;calculator.oot,oot,0.5K;ooda-frame-native,elf64,184K;sunset_preview.png,png,96K|list
+pane=inspector|terminal|Selected: very_long_openooda_release_manifest_v0_2_0.oot. Capability-bounded read-only preview with strict column truncation and word-wrap.|preview

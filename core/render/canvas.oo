@@ -12,12 +12,16 @@ import "core/render/font5x7.oo";
 pub type FrameCanvas = struct {
     w: Int,
     h: Int,
+    cx: Int,
+    cy: Int,
+    cw: Int,
+    ch: Int,
     px: List[Int]
 };
 
 pub fn fc_new(w: Int, h: Int, bg: Int) -> FrameCanvas {
-    let cw: Int = if w < 1 { 1 } else if w > 1280 { 1280 } else { w };
-    let ch: Int = if h < 1 { 1 } else if h > 800 { 800 } else { h };
+    let cw: Int = if w < 1 { 1 } else if w > 1920 { 1920 } else { w };
+    let ch: Int = if h < 1 { 1 } else if h > 1200 { 1200 } else { h };
     let mut buf: List[Int] = list_new();
     let total: Int = cw * ch;
     let mut i: Int = 0;
@@ -25,11 +29,24 @@ pub fn fc_new(w: Int, h: Int, bg: Int) -> FrameCanvas {
         buf = list_push(buf, bg);
         i = i + 1;
     }
-    return FrameCanvas { w: cw, h: ch, px: buf };
+    return FrameCanvas { w: cw, h: ch, cx: 0, cy: 0, cw: cw, ch: ch, px: buf };
+}
+
+pub fn fc_set_clip(c: &mut FrameCanvas, x: Int, y: Int, w: Int, h: Int) {
+    let x0: Int = if x < 0 { 0 } else if x > c.w { c.w } else { x };
+    let y0: Int = if y < 0 { 0 } else if y > c.h { c.h } else { y };
+    let mut x1: Int = x + w;
+    let mut y1: Int = y + h;
+    if x1 > c.w { x1 = c.w; }
+    if y1 > c.h { y1 = c.h; }
+    c.cx = x0;
+    c.cy = y0;
+    c.cw = if x1 > x0 { x1 - x0 } else { 0 };
+    c.ch = if y1 > y0 { y1 - y0 } else { 0 };
 }
 
 pub fn fc_put(c: &mut FrameCanvas, x: Int, y: Int, col: Int) {
-    if x < 0 || y < 0 || x >= c.w || y >= c.h { return; }
+    if x < c.cx || y < c.cy || x >= c.cx + c.cw || y >= c.cy + c.ch { return; }
     c.px = list_set(c.px, y * c.w + x, col);
 }
 
@@ -64,7 +81,7 @@ pub fn fc_draw_text(c: &mut FrameCanvas, x: Int, y: Int, txt: String, col: Int, 
         let ch: Int = byte_at(txt, ci);
         let rows: List[Int] = f57_rows(ch);
         let gx: Int = x + ci * (6 * sc);
-        if gx + 5 * sc > c.w { return; }
+        if gx >= c.cx + c.cw { return; }
         let mut r: Int = 0;
         while r < 7 {
             let mask: Int = list_get(rows, r);

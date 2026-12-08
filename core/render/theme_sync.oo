@@ -1,0 +1,52 @@
+// # ooda-frame Live ooda-theme & ooda-standard Palette Sync
+//
+// Logline: Resolves theme=system via ooda-standard ui_app_prefs_load and maps to 11-slot CW_PAL_BASE colors.
+// Setup: Imports ooda-standard/core/app/ui/theme.oo and widget/app_shell.oo; zero duplicate palette tables.
+// Beats:
+//   1. Resolve theme=system using ~/.openooda/generated/theme.resolved.oot, OODA_THEME, and blackout flags.
+//   2. Map ThemePalette RGBA32 colors into 24-bit RGB FramePalette (bg, surface, border, fg, accent, muted, ok, err).
+
+import "ooda-standard/core/app/ui/theme.oo";
+import "ooda-standard/core/app/ui/widget/app_shell.oo";
+
+pub type FramePalette = struct {
+    name: String,
+    bg: Int,
+    surface: Int,
+    border: Int,
+    fg: Int,
+    accent: Int,
+    muted: Int,
+    ok: Int,
+    err: Int
+};
+
+fn fp_rgb(rgba: Int) -> Int {
+    return (rgba >> 8) & 16777215;
+}
+
+pub fn frame_palette_from_theme(name: String) -> FramePalette {
+    if name == "tokyo-night" {
+        return FramePalette {
+            name: "tokyo-night", bg: 1710618, surface: 2368566, border: 3881818,
+            fg: 12635639, accent: 8037111, muted: 10398314, ok: 10398314, err: 16217742
+        };
+    }
+    let tp: ThemePalette = theme_resolve(name);
+    let bg: Int = fp_rgb(tp.bg_rgba);
+    let surf: Int = fp_rgb(tp.surface_rgba);
+    let brd: Int = if name == "ooda-light" { 13489382 } else { 3294038 };
+    return FramePalette {
+        name: tp.name, bg: bg, surface: surf, border: brd,
+        fg: fp_rgb(tp.fg_rgba), accent: fp_rgb(tp.accent_rgba),
+        muted: 10398314, ok: fp_rgb(tp.ok_rgba), err: fp_rgb(tp.err_rgba)
+    };
+}
+
+pub fn frame_palette_resolve(fr: &FsReadCap, env: &EnvCap, req_theme: String) -> FramePalette {
+    if req_theme != "" && req_theme != "system" && req_theme != "auto" {
+        return frame_palette_from_theme(req_theme);
+    }
+    let prefs: UiAppPrefs = ui_app_prefs_load(fr, env);
+    return frame_palette_from_theme(prefs.theme);
+}

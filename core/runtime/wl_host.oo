@@ -1,0 +1,67 @@
+// # ooda-frame Interactive Host Wayland Runtime (ooda-frame run)
+//
+// Logline: Opens a resizable Wayland window via ooda-standard and renders interactive FrameDocs live.
+// Setup: Uses wl_win_open/poll/begin_frame/present/close and ui_blit_image; zero external toolkits.
+// Beats:
+//   1. Open a Wayland toplevel window sized to (w, h) with responsive resize reflow.
+//   2. Dispatch pointer clicks and keyboard events into FrameRunState.
+//   3. Blit FrameCanvas pixels to UiCanvas and present frames smoothly until closed.
+
+import "ooda-standard/core/app/ui/wayland/window.oo";
+import "ooda-standard/core/app/ui/media/png_grp/png_dec.oo";
+import "ooda-standard/core/app/ui/media/png_grp/png_blit.oo";
+import "core/render/frame_paint.oo";
+import "core/runtime/state.oo";
+
+fn wl_fc_to_png(fc: &FrameCanvas) -> PngImage {
+    let mut argb: List[Int] = list_new();
+    let n: Int = list_len(&fc.px);
+    let mut i: Int = 0;
+    while i < n {
+        argb = list_push(argb, (255 << 24) | (list_get(&fc.px, i) & 16777215));
+        i = i + 1;
+    }
+    return PngImage { width: fc.w, height: fc.h, argb: argb };
+}
+
+fn wl_present_frame(ffi: &FfiCap, fs: &FsCap, fr: &FsReadCap, env: &EnvCap,
+    w: &mut WlWindow, st: &mut FrameRunState) {
+    let uc: UiCanvas = wl_win_begin_frame(w);
+    if uc.addr == 0 { return; }
+    let fc: FrameCanvas = frame_paint_doc(fr, env, st.doc, w.width, w.height);
+    let img: PngImage = wl_fc_to_png(&fc);
+    ui_blit_image(ffi, uc, ui_rect_new(0, 0, w.width, w.height), &img, 0);
+    let _p: Bool = wl_win_present(fs, w);
+    st.dirty = false;
+}
+
+pub fn frame_run_wayland(fs: &FsCap, fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap,
+    env: &EnvCap, ffi: &FfiCap, doc: FrameDoc, dims: Int) -> Int {
+    let init_w: Int = (dims >> 16) & 65535;
+    let init_h: Int = dims & 65535;
+    let mut w: WlWindow = wl_win_open(fs, fw, env, ffi, doc.title, "ooda-frame", init_w, init_h);
+    if !w.ok || w.closed {
+        println("ooda-frame run: wayland unavailable");
+        return 1;
+    }
+    let mut st: FrameRunState = frame_run_state_new(doc);
+    wl_present_frame(ffi, fs, fr, env, &mut w, &mut st);
+    while !w.closed && !st.quit {
+        let evs: List[UiEvent] = wl_win_poll(ffi, fs, &mut w, 33);
+        let mut i: Int = 0;
+        while i < list_len(&evs) {
+            let ev: UiEvent = list_get(&evs, i);
+            if ev.kind == 1 {
+                st.dirty = true;
+            } else if ev.kind == 2 && ev.button == 1 {
+                frame_state_click(&mut st, w.width, w.height, ev.x, ev.y);
+            } else if ev.kind == 4 {
+                frame_state_key(&mut st, proc, fr, fw, env, ev.key, ev.ch);
+            }
+            i = i + 1;
+        }
+        if st.dirty { wl_present_frame(ffi, fs, fr, env, &mut w, &mut st); }
+    }
+    wl_win_close(ffi, fs, &mut w);
+    return 0;
+}

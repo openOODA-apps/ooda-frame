@@ -1,0 +1,46 @@
+// # ooda-frame Multi-Format Image Decoder & Aspect-Preserving Blitter
+//
+// Logline: Decodes QOI, PNG, BMP, and PPM images via ooda-standard and blits with fit=contain into FrameCanvas.
+// Setup: Imports ooda-standard/core/app/ui/media/{png_grp/png_dec,img_grp/bmp_ppm} and core/render/canvas.oo.
+// Beats:
+//   1. Sniff image magic / extension and dispatch to uqoi_decode_str, png_decode_str, ubmp_decode_str, or uppm_decode_str.
+//   2. Blit decoded ARGB pixels into FrameCanvas with aspect-preserving contain scaling and clip bounds.
+
+import "ooda-standard/core/app/ui/media/png_grp/png_dec.oo";
+import "ooda-standard/core/app/ui/media/img_grp/bmp_ppm.oo";
+import "core/render/canvas.oo";
+
+pub fn frame_img_decode(raw: String) -> Result[PngImage, String] {
+    let n: Int = bytes_len(raw);
+    if n >= 4 && byte_slice(raw, 0, 4) == "qoif" { return uqoi_decode_str(raw); }
+    if n >= 8 && byte_at(raw, 0) == 137 && byte_at(raw, 1) == 80 { return png_decode_str(raw); }
+    if n >= 2 && byte_at(raw, 0) == 66 && byte_at(raw, 1) == 77 { return ubmp_decode_str(raw); }
+    if n >= 3 && byte_at(raw, 0) == 80 && byte_at(raw, 1) == 54 { return uppm_decode_str(raw); }
+    return Err("unsupported image format");
+}
+
+pub fn frame_img_blit_contain(c: &mut FrameCanvas, img: &PngImage, x: Int, y: Int, w: Int, h: Int) {
+    if img.width <= 0 || img.height <= 0 || w <= 0 || h <= 0 { return; }
+    let mut dw: Int = w;
+    let mut dh: Int = (img.height * dw) / img.width;
+    if dh > h {
+        dh = h;
+        dw = (img.width * dh) / img.height;
+    }
+    if dw < 1 { dw = 1; }
+    if dh < 1 { dh = 1; }
+    let ox: Int = x + (w - dw) / 2;
+    let oy: Int = y + (h - dh) / 2;
+    let mut py: Int = 0;
+    while py < dh {
+        let sy: Int = (py * img.height) / dh;
+        let mut px: Int = 0;
+        while px < dw {
+            let sx: Int = (px * img.width) / dw;
+            let argb: Int = list_get(&img.argb, sy * img.width + sx);
+            fc_put(c, ox + px, oy + py, argb & 16777215);
+            px = px + 1;
+        }
+        py = py + 1;
+    }
+}

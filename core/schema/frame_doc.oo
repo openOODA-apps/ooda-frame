@@ -26,7 +26,7 @@ pub fn frame_doc_default() -> FrameDoc {
     let mut panes: List[FramePane] = list_new();
     panes = list_push(panes, FramePane { id: "main", kind: "terminal", source: "ready", props: "" });
     return FrameDoc {
-        title: "ooda-frame", theme: "ooda-dark", layout: "single", caps: "FsRead", panes: panes
+        title: "ooda-frame", theme: "system", layout: "single", caps: "FsRead", panes: panes
     };
 }
 
@@ -51,7 +51,7 @@ pub fn frame_parse_pane(raw: String) -> Result[FramePane, String] {
 
 pub fn frame_parse(src: String) -> Result[FrameDoc, String] {
     let mut title: String = "ooda-frame";
-    let mut theme: String = "ooda-dark";
+    let mut theme: String = "system";
     let mut layout: String = "single";
     let mut caps: String = "FsRead";
     let mut panes: List[FramePane] = list_new();

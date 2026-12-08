@@ -1,0 +1,7 @@
+title=Notepad (Frame Pin)
+theme=system
+layout=split_h
+caps=FsRead,Env
+pane=tabs|table|OPEN NOTES,STATE;ooda-frame-plan.md,saved;release-notes.txt,modified;theme-tokens.oot,saved|tabs
+pane=editor|terminal|Word-wrap keeps every paragraph inside the active column width while strict clipping prevents spillover into adjacent panes during live tiling resize.|wrap
+pane=actions|controls|New Open Save Find Wrap Theme|actions

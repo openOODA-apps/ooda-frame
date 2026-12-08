@@ -99,5 +99,28 @@ pub fn frame_morph_apply(
     if patch == "" {
         patch = morph_synthesize_local(doc, intent);
     }
+    if str_contains(patch, "~caps") || str_contains(patch, "caps=") {
+        return Err("morph cannot escalate caps");
+    }
     return frame_apply_patch(doc, patch);
+}
+
+pub fn frame_morph_apply_file(
+    proc: &ProcessCap, env: &EnvCap, src_path: String, doc: FrameDoc, intent: String
+) -> Result[FrameDoc, String] {
+    if str_trim(intent) == "" { return Err("empty morph prompt"); }
+    if src_path != "" {
+        let ovr: String = match env_get(env, "OODA_INFERENCE_BIN") { Ok(s) => str_trim(s), Err(_) => "" };
+        let home: String = match env_get(env, "HOME") { Ok(s) => str_trim(s), Err(_) => "" };
+        let bin: String = if ovr != "" { ovr } else if home != "" { home + "/.openooda/bin/ooda-inference" } else { "" };
+        if bin != "" {
+            let r: Result[String, String] = sys_exec(proc, bin, "morph-frame", src_path, intent);
+            if r.is_ok() {
+                let p: String = match r { Ok(s) => s, Err(_) => "" };
+                if str_contains(p, "~caps") || str_contains(p, "caps=") { return Err("morph cannot escalate caps"); }
+                if str_contains(p, "~") || str_contains(p, "+pane") { return frame_apply_patch(doc, p); }
+            }
+        }
+    }
+    return frame_morph_apply(proc, env, doc, intent);
 }

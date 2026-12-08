@@ -1,0 +1,107 @@
+// # ooda-frame Native VMO Protocol & Pixel Helpers
+//
+// Logline: Shared CW_* VMO offsets, state offsets, palette lookup, and clipped pixel/rect primitives.
+// Setup: Pure --target x86_64-openooda --forbid-recursion; zero heap or recursion.
+// Beats:
+//   1. Mirror CW_* mailbox and CW_PAL_BASE offsets from ooda-compositor.
+//   2. Define private 4 KiB state VMO offsets for calculator expression, result, and viewer tab/zoom.
+//   3. Provide bounds-checked fr_put_raw, fr_fill_rect, and fr_draw_border via FrSurf.
+
+pub const NT_VMO_BASE: Int = 2199023255552;
+pub const CW_VMO_SZ: Int = 4194304;
+pub const CW_MAGIC: Int = 1330594647;
+pub const CW_W: Int = 8;
+pub const CW_H: Int = 16;
+pub const CW_FMT: Int = 24;
+pub const CW_FOCUSED: Int = 32;
+pub const CW_ALIVE: Int = 40;
+pub const CW_KEY_SEQ: Int = 48;
+pub const CW_KEY_CH: Int = 56;
+pub const CW_READY: Int = 128;
+pub const CW_FRAME_SEQ: Int = 136;
+pub const CW_PAL_BASE: Int = 256;
+pub const CW_AP_VERSION: Int = 352;
+pub const CW_AP_ROLE: Int = 360;
+pub const CW_CLK_SEQ: Int = 368;
+pub const CW_CLK_X: Int = 376;
+pub const CW_CLK_Y: Int = 384;
+pub const CW_CLK_ACK: Int = 392;
+pub const CW_PIX_OFF: Int = 4096;
+
+pub const ST_MODE: Int = 0;
+pub const ST_EXPR_LEN: Int = 8;
+pub const ST_RES_VAL: Int = 16;
+pub const ST_HAS_RES: Int = 24;
+pub const ST_IMG_IDX: Int = 32;
+pub const ST_ZOOM: Int = 40;
+pub const ST_ERR: Int = 48;
+pub const ST_PAL_CHK: Int = 56;
+pub const ST_MEM_VAL: Int = 192;
+pub const ST_HAS_MEM: Int = 200;
+pub const ST_TAPE_CNT: Int = 208;
+pub const ST_EXPR_BUF: Int = 64;
+pub const ST_TAPE_BUF: Int = 640;
+
+pub type FrSurf = struct {
+    cw: Int,
+    w: Int,
+    h: Int,
+    fmt: Int
+};
+
+pub fn fr_pack(fmt: Int, rgb: Int) -> Int {
+    if fmt == 0 {
+        return ((rgb & 255) << 16) | (rgb & 65280) | ((rgb >> 16) & 255);
+    }
+    return rgb & 16777215;
+}
+
+pub fn fr_pal(cw: Int, slot: Int) -> Int {
+    if slot < 0 || slot >= 11 { return 15790320; }
+    let v: Int = ooda_sys_rd64(cw, CW_PAL_BASE + slot * 8);
+    if v == 0 && slot != 0 { return 15790320; }
+    return v & 16777215;
+}
+
+pub fn fr_pal_checksum(cw: Int) -> Int {
+    let mut acc: Int = 0;
+    let mut i: Int = 0;
+    while i < 11 {
+        acc = (acc * 131) ^ (ooda_sys_rd64(cw, CW_PAL_BASE + i * 8) & 16777215);
+        i = i + 1;
+    }
+    return acc;
+}
+
+pub fn fr_put_raw(s: FrSurf, x: Int, y: Int, packed: Int) {
+    if x < 0 || y < 0 || x >= s.w || y >= s.h { return; }
+    let _w: Int = ooda_sys_wr32(s.cw, CW_PIX_OFF + (y * s.w + x) * 4, packed);
+}
+
+pub fn fr_fill_rect(s: FrSurf, x: Int, y: Int, rw: Int, rh: Int, rgb: Int) {
+    let mut x0: Int = if x < 0 { 0 } else { x };
+    let mut y0: Int = if y < 0 { 0 } else { y };
+    let mut x1: Int = x + rw;
+    let mut y1: Int = y + rh;
+    if x1 > s.w { x1 = s.w; }
+    if y1 > s.h { y1 = s.h; }
+    if x1 <= x0 || y1 <= y0 { return; }
+    let pk: Int = fr_pack(s.fmt, rgb);
+    let mut cy: Int = y0;
+    while cy < y1 {
+        let row_off: Int = CW_PIX_OFF + cy * s.w * 4;
+        let mut cx: Int = x0;
+        while cx < x1 {
+            let _p: Int = ooda_sys_wr32(s.cw, row_off + cx * 4, pk);
+            cx = cx + 1;
+        }
+        cy = cy + 1;
+    }
+}
+
+pub fn fr_draw_border(s: FrSurf, x: Int, y: Int, rw: Int, rh: Int, rgb: Int) {
+    fr_fill_rect(s, x, y, rw, 1, rgb);
+    fr_fill_rect(s, x, y + rh - 1, rw, 1, rgb);
+    fr_fill_rect(s, x, y, 1, rh, rgb);
+    fr_fill_rect(s, x + rw - 1, y, 1, rh, rgb);
+}

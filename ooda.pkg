@@ -1,9 +1,13 @@
 name=ooda-frame
-version=0.1.0
+version=0.2.0
 layer=apps
 description=Universal low-token AI-morphed native viewport with pinnable .oot definitions, calculator, and QOI picture viewer.
-caps=FsRead,FsWrite,Process,Env
+caps=FsRead,FsWrite,Fs,Process,Env,Ffi
 deps=ooda-standard
 entry=cli/main.oo
 payload=cli/main.oo
+native_entry=core/native/main.oo
+native_flags=--forbid-recursion
+native_out=dist/ooda-frame-native
 targets=openooda,linux,windows
+tests=tests/test_functional.oo,tests/test_refusal.oo

@@ -1,0 +1,7 @@
+title=Photos (Frame Pin)
+theme=system
+layout=split_h
+caps=FsRead,Env
+pane=viewer|image|/system/share/ooda-theme/assets/tokyo-night-dark.qoi|fit=contain
+pane=info|table|PROPERTY,VALUE;FORMAT,QOI/PNG RGBA32;THEME,system;SCALING,aspect-fit;CLIPPING,ellipsis|meta
+pane=actions|controls|Gallery Zoom+ Zoom- Fit Info|actions

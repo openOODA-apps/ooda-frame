@@ -1,0 +1,56 @@
+// # ooda-frame Clipped, Word-Wrapped & Ellipsized Text Renderer
+//
+// Logline: Guarantees text never overflows pane borders or table columns via clipping, word-wrap, and '...' truncation.
+// Setup: Wraps core/render/canvas.oo; computes exact 6*scale character advance widths.
+// Beats:
+//   1. fc_fit_ellipsis truncates strings cleanly with '...' to fit max_w pixels.
+//   2. fc_draw_text_ellip renders single-line ellipsized text inside a clipped column/header.
+//   3. fc_draw_text_wrap wraps long strings on word/char boundaries within max_w x max_h.
+
+import "core/render/canvas.oo";
+
+pub fn fc_fit_ellipsis(txt: String, max_w: Int, scale: Int) -> String {
+    let sc: Int = if scale < 1 { 1 } else if scale > 4 { 4 } else { scale };
+    let cw: Int = 6 * sc;
+    let max_chars: Int = max_w / cw;
+    if max_chars <= 0 { return ""; }
+    if chars_len(txt) <= max_chars { return txt; }
+    if max_chars <= 3 { return str_slice(txt, 0, max_chars); }
+    return str_slice(txt, 0, max_chars - 3) + "...";
+}
+
+pub fn fc_draw_text_ellip(c: &mut FrameCanvas, x: Int, y: Int, max_w: Int, txt: String, col: Int, scale: Int) {
+    let fit: String = fc_fit_ellipsis(txt, max_w, scale);
+    if fit != "" { fc_draw_text(c, x, y, fit, col, scale); }
+}
+
+fn tb_next_break(txt: String, start: Int, max_chars: Int) -> Int {
+    let n: Int = chars_len(txt);
+    let end0: Int = if start + max_chars < n { start + max_chars } else { n };
+    if end0 >= n { return n; }
+    let mut k: Int = end0;
+    while k > start {
+        if char_at(txt, k - 1) == " " { return k; }
+        k = k - 1;
+    }
+    return end0;
+}
+
+pub fn fc_draw_text_wrap(c: &mut FrameCanvas, x: Int, y: Int, max_w: Int, max_h: Int,
+    txt: String, col: Int, scale: Int) {
+    let sc: Int = if scale < 1 { 1 } else if scale > 4 { 4 } else { scale };
+    let max_chars: Int = max_w / (6 * sc);
+    let line_h: Int = 10 * sc;
+    if max_chars < 1 || max_h < 7 * sc { return; }
+    let mut pos: Int = 0;
+    let mut cy: Int = y;
+    let n: Int = chars_len(txt);
+    while pos < n && cy + 7 * sc <= y + max_h {
+        let mut nxt: Int = tb_next_break(txt, pos, max_chars);
+        let seg: String = str_trim(str_slice(txt, pos, nxt));
+        if seg != "" { fc_draw_text(c, x, cy, seg, col, sc); }
+        pos = nxt;
+        while pos < n && char_at(txt, pos) == " " { pos = pos + 1; }
+        cy = cy + line_h;
+    }
+}

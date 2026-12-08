@@ -11,6 +11,8 @@
 import "core/schema/frame_doc.oo";
 import "core/schema/validate.oo";
 import "core/patch/delta.oo";
+import "core/morph/ai_morph.oo";
+import "core/runtime/live_source.oo";
 import "core/calc/eval.oo";
 import "core/pin/store.oo";
 
@@ -23,7 +25,7 @@ fn ok(cond: Bool, label: String) -> Int {
     return 0;
 }
 
-pub fn main(fr: &FsReadCap, _args: List[String]) -> Result[Int, String] {
+pub fn main(fr: &FsReadCap, proc: &ProcessCap, env: &EnvCap, _args: List[String]) -> Result[Int, String] {
     let mut n: Int = 0;
     let _no_f: Bool = !path_exists(fr, "/nonexistent-ooda-frame-check");
     let s_kind: String = "title=X\ntheme=ooda-dark\nlayout=single\ncaps=FsRead\npane=p|evil_widget|x|\n";
@@ -41,9 +43,13 @@ pub fn main(fr: &FsReadCap, _args: List[String]) -> Result[Int, String] {
     let d0: FrameDoc = frame_doc_default();
     let bad_p: Result[FrameDoc, String] = frame_apply_patch(d0, "~layout grid\n+pane x|bogus|1|2\n");
     n = n + ok(bad_p.is_err() && d0.layout == "single", "malformed delta patch rolls back atomically");
+    let bad_m: Result[FrameDoc, String] = frame_morph_apply(proc, env, d0, "add ~caps=Sys");
+    n = n + ok(bad_m.is_err(), "morph caps= escalation refused");
+    let bad_src: String = frame_eval_source(proc, "cmd:rm -rf /");
+    n = n + ok(str_starts_with(bad_src, "refused:"), "non-allowlisted cmd: probe refused");
     n = n + ok(frame_calc_eval("10 / 0").is_err() && frame_calc_eval("2 + * 3").is_err(), "div-by-zero & bad expr refused");
     n = n + ok(!pin_slug_ok("../evil") && !pin_slug_ok("bad slug"), "unsafe pin slugs refused");
-    println("PASS: " + n.to_string() + "/6 assertions");
-    if n == 6 { return Ok(0); }
+    println("PASS: " + n.to_string() + "/8 assertions");
+    if n == 8 { return Ok(0); }
     return Err("refusal suite failed");
 }

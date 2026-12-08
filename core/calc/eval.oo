@@ -23,6 +23,33 @@ fn eval_parse_num(s: String, pos: Int) -> List[Int] {
     }
     i = eval_skip_ws(s, i);
     let st: Int = i;
+    if i + 2 <= n && byte_at(s, i) == 48 && (byte_at(s, i + 1) == 120 || byte_at(s, i + 1) == 88) {
+        i = i + 2;
+        let hs: Int = i;
+        let mut hv: Int = 0;
+        while i < n {
+            let c: Int = byte_at(s, i);
+            let d: Int = if c >= 48 && c <= 57 { c - 48 }
+                else if c >= 97 && c <= 102 { c - 87 }
+                else if c >= 65 && c <= 70 { c - 55 } else { 0 - 1 };
+            if d < 0 { break; }
+            hv = hv * 16 + d;
+            i = i + 1;
+        }
+        if i == hs { return [0, 0, 0]; }
+        return [1, if neg { 0 - hv } else { hv }, i];
+    }
+    if i + 2 <= n && byte_at(s, i) == 48 && (byte_at(s, i + 1) == 98 || byte_at(s, i + 1) == 66) {
+        i = i + 2;
+        let bs: Int = i;
+        let mut bv: Int = 0;
+        while i < n && (byte_at(s, i) == 48 || byte_at(s, i) == 49) {
+            bv = (bv << 1) | (byte_at(s, i) - 48);
+            i = i + 1;
+        }
+        if i == bs { return [0, 0, 0]; }
+        return [1, if neg { 0 - bv } else { bv }, i];
+    }
     let mut v: Int = 0;
     while i < n && byte_at(s, i) >= 48 && byte_at(s, i) <= 57 {
         v = v * 10 + (byte_at(s, i) - 48);
