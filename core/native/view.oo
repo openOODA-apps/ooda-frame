@@ -9,6 +9,7 @@
 
 import "core/native/proto.oo";
 import "core/native/text.oo";
+import "core/native/fx.oo";
 
 fn fr_calc_key_ch(bi: Int) -> Int {
     if bi == 0 { return 55; }
@@ -30,13 +31,10 @@ fn fr_calc_key_ch(bi: Int) -> Int {
 }
 
 fn fr_paint_calc_display(s: FrSurf, st: Int, dx: Int, dy: Int, dw: Int, dh: Int) {
-    let card: Int = fr_pal(s.cw, 1);
-    let border: Int = fr_pal(s.cw, 3);
     let fg: Int = fr_pal(s.cw, 4);
     let mut_c: Int = fr_pal(s.cw, 5);
     let acc: Int = fr_pal(s.cw, 6);
-    fr_rrect_fill(s, dx, dy, dw, dh, 8, card);
-    fr_rrect_border(s, dx, dy, dw, dh, 8, border);
+    fr_card_3d(s, dx, dy, dw, dh, 8);
     let cpos: Int = ((dx + 12) << 32) | ((dy + 6) & 4294967295);
     let csz: Int = ((dw - 24) << 32) | ((dh - 12) & 4294967295);
     let elen: Int = ooda_sys_rd64(st, ST_EXPR_LEN);
@@ -68,21 +66,23 @@ fn fr_paint_calc_display(s: FrSurf, st: Int, dx: Int, dy: Int, dw: Int, dh: Int)
     }
 }
 
-fn fr_paint_calc_keypad(s: FrSurf, rx: Int, ky: Int, rw: Int, kh: Int, compact: Bool) {
+fn fr_paint_calc_keypad(s: FrSurf, st: Int, rx: Int, ky: Int, rw: Int, kh: Int, compact: Bool) {
     let bg: Int = fr_pal(s.cw, 0);
-    let card: Int = fr_pal(s.cw, 1);
     let card2: Int = fr_pal(s.cw, 2);
     let border: Int = fr_pal(s.cw, 3);
     let fg: Int = fr_pal(s.cw, 4);
     let acc: Int = fr_pal(s.cw, 6);
-    fr_rrect_fill(s, rx, ky, rw, kh, 8, card);
-    fr_rrect_border(s, rx, ky, rw, kh, 8, border);
+    fr_card_3d(s, rx, ky, rw, kh, 8);
     let bw: Int = (rw - 58) / 4;
     let mut bh: Int = (kh - 58) / 4;
     if !compact && bh > 56 { bh = 56; }
     if bw <= 0 || bh <= 0 { return; }
     let gx0: Int = rx + (rw - (4 * bw + 30)) / 2;
     let gy0: Int = ky + (kh - (4 * bh + 30)) / 2;
+    let hov_bi: Int = ooda_sys_rd64(st, ST_HOVER_BI);
+    let prs_bi: Int = ooda_sys_rd64(st, ST_PRESS_BI);
+    let ttl: Int = ooda_sys_rd64(st, ST_PRESS_TTL);
+    let p_depth: Int = if ttl >= 5 { 2 } else if ttl >= 2 { 1 } else { 0 };
     let mut bi: Int = 0;
     while bi < 16 {
         let bx: Int = gx0 + (bi % 4) * (bw + 10);
@@ -91,23 +91,22 @@ fn fr_paint_calc_keypad(s: FrSurf, rx: Int, ky: Int, rw: Int, kh: Int, compact: 
         let bg_b: Int = if is_acc { acc } else { card2 };
         let fg_b: Int = if is_acc { bg } else if bi == 12 { acc } else { fg };
         let bd_b: Int = if is_acc { acc } else { border };
-        fr_rrect_fill(s, bx, by, bw, bh, 6, bg_b);
-        fr_rrect_border(s, bx, by, bw, bh, 6, bd_b);
-        let bpos: Int = (bx << 32) | (by & 4294967295);
+        let hov: Int = if bi == hov_bi { 1 } else { 0 };
+        let dep: Int = if bi == prs_bi && ttl > 0 { p_depth } else { 0 };
+        let by2: Int = fr_btn_3d(s, (bx << 32) | (by & 4294967295), (bw << 32) | (bh & 4294967295),
+            bg_b, bd_b, (hov << 4) | dep);
+        let bpos: Int = (bx << 32) | (by2 & 4294967295);
         let bsz: Int = (bw << 32) | (bh & 4294967295);
-        fr_glyph_2x(s, bpos, bsz, bx + bw / 2 - 5, by + bh / 2 - 7, fr_calc_key_ch(bi), fg_b);
+        fr_glyph_2x(s, bpos, bsz, bx + bw / 2 - 5, by2 + bh / 2 - 7, fr_calc_key_ch(bi), fg_b);
         bi = bi + 1;
     }
 }
 
 fn fr_paint_calc_tape(s: FrSurf, st: Int, tx: Int, ty: Int, tw: Int, th: Int) {
     if th < 36 { return; }
-    let card: Int = fr_pal(s.cw, 1);
-    let border: Int = fr_pal(s.cw, 3);
     let fg: Int = fr_pal(s.cw, 4);
     let mut_c: Int = fr_pal(s.cw, 5);
-    fr_rrect_fill(s, tx, ty, tw, th, 8, card);
-    fr_rrect_border(s, tx, ty, tw, th, 8, border);
+    fr_card_3d(s, tx, ty, tw, th, 8);
     let tpos: Int = ((tx + 12) << 32) | ((ty + 6) & 4294967295);
     let tsz: Int = ((tw - 24) << 32) | ((th - 12) & 4294967295);
     fr_text_clip(s, tpos, tsz, tx + 16, ty + 10, "History", mut_c);
@@ -125,7 +124,7 @@ fn fr_paint_calc(s: FrSurf, st: Int, w: Int, h: Int) {
     if compact {
         let cw_card: Int = w - 28;
         fr_paint_calc_display(s, st, 14, 14, cw_card, 104);
-        fr_paint_calc_keypad(s, 14, 128, cw_card, 268, true);
+        fr_paint_calc_keypad(s, st, 14, 128, cw_card, 268, true);
         fr_paint_calc_tape(s, st, 14, 406, cw_card, h - 420);
     } else {
         let cw_card: Int = w - 28;
@@ -134,7 +133,7 @@ fn fr_paint_calc(s: FrSurf, st: Int, w: Int, h: Int) {
         let rw: Int = w - 14 - rx;
         fr_paint_calc_display(s, st, 14, 14, lw, 104);
         fr_paint_calc_tape(s, st, 14, 128, lw, h - 142);
-        fr_paint_calc_keypad(s, rx, 14, rw, h - 28, false);
+        fr_paint_calc_keypad(s, st, rx, 14, rw, h - 28, false);
     }
 }
 
@@ -208,10 +207,8 @@ pub fn fr_view_paint(st: Int, cw: Int, w: Int, h: Int, fmt: Int) {
     let ry: Int = if narrow { 14 + lh + 10 } else { 14 };
     let rw: Int = if narrow { bw } else { w - 14 - rx };
     let rh: Int = if narrow { h - 14 - ry } else { bh };
-    fr_rrect_fill(s, 14, 14, lw, lh, 8, card);
-    fr_rrect_border(s, 14, 14, lw, lh, 8, border);
-    fr_rrect_fill(s, rx, ry, rw, rh, 8, card);
-    fr_rrect_border(s, rx, ry, rw, rh, 8, border);
+    fr_card_3d(s, 14, 14, lw, lh, 8);
+    fr_card_3d(s, rx, ry, rw, rh, 8);
     if mode == 1 { fr_paint_viewer(s, st, (14 << 42) | (14 << 21) | lw, (rx << 32) | ry, (rw << 32) | rh); }
     else { fr_paint_monitor(s, 14, 14, lw, rx, ry, rw); }
 }

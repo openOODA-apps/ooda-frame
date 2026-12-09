@@ -50,8 +50,10 @@ pub fn paint_controls_pane(c: &mut FrameCanvas, pal: FramePalette, r: UiRect, p:
         let by: Int = r.y + 30 + (i / cols) * (bh + gy);
         if by + bh <= r.y + r.h - 4 && bw >= 12 {
             let lbl: String = list_get(&toks, i);
+            fc_sdf_rrect_fill(c, bx, by + 2, bw, bh, 6, 0);
             fc_sdf_rrect_fill(c, bx, by, bw, bh, 6, pal.bg);
             fc_sdf_rrect_stroke(c, bx, by, bw, bh, 6, pal.accent);
+            if bw > 12 { fc_fill_rect(c, bx + 6, by + 1, bw - 12, 1, pal.border); }
             let tw: Int = chars_len(lbl) * 6;
             let tx: Int = if tw < bw - 8 { bx + (bw - tw) / 2 } else { bx + 4 };
             fc_draw_text_ellip(c, tx, by + (bh - 7) / 2, bw - 8, lbl, pal.fg, 1);

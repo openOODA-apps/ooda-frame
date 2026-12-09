@@ -11,7 +11,7 @@ BIN := dist/ooda-frame
 
 all: verify
 
-dist/ooda-frame-native: core/native/main.oo core/native/proto.oo core/native/text.oo core/native/input.oo core/native/view.oo
+dist/ooda-frame-native: core/native/main.oo core/native/proto.oo core/native/text.oo core/native/fx.oo core/native/input.oo core/native/view.oo
 	@mkdir -p dist .ooda-cache/ooda-tmp
 	OO_LIST_AMBIENT_QUOTA=$(OO_LIST_AMBIENT_QUOTA) OODACODEX=$(OODACODEX) OODA_NO_JAIL=1 $(OODA_COMPILER) build --target x86_64-openooda --forbid-recursion core/native/main.oo -o $@
 

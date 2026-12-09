@@ -28,6 +28,9 @@ pub const CW_CLK_SEQ: Int = 368;
 pub const CW_CLK_X: Int = 376;
 pub const CW_CLK_Y: Int = 384;
 pub const CW_CLK_ACK: Int = 392;
+pub const CW_HVR_X: Int = 400;
+pub const CW_HVR_Y: Int = 408;
+pub const CW_HVR_BTN: Int = 416;
 pub const CW_PIX_OFF: Int = 4096;
 
 pub const ST_MODE: Int = 0;
@@ -41,6 +44,9 @@ pub const ST_PAL_CHK: Int = 56;
 pub const ST_MEM_VAL: Int = 192;
 pub const ST_HAS_MEM: Int = 200;
 pub const ST_TAPE_CNT: Int = 208;
+pub const ST_HOVER_BI: Int = 216;
+pub const ST_PRESS_BI: Int = 224;
+pub const ST_PRESS_TTL: Int = 232;
 pub const ST_EXPR_BUF: Int = 64;
 pub const ST_TAPE_BUF: Int = 640;
 
@@ -108,7 +114,7 @@ pub fn fr_draw_border(s: FrSurf, x: Int, y: Int, rw: Int, rh: Int, rgb: Int) {
     fr_fill_rect(s, x + rw - 1, y, 1, rh, rgb);
 }
 
-fn fr_rrect_inset(k: Int, r: Int) -> Int {
+pub fn fr_rrect_inset(k: Int, r: Int) -> Int {
     if k < 0 || k >= r { return 0; }
     let oy: Int = 2 * (r - 1 - k) + 1;
     let lim: Int = 4 * r * r - oy * oy;

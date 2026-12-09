@@ -8,6 +8,7 @@
 //   3. Repaints on any event or live theme change and unmaps/drops capabilities on exit.
 
 import "core/native/proto.oo";
+import "core/native/fx.oo";
 import "core/native/input.oo";
 import "core/native/view.oo";
 
@@ -34,6 +35,22 @@ fn fr_loop_step(st: Int, cw: Int, kseq: &mut Int, cseq: &mut Int) -> Int {
         let _pw: Int = ooda_sys_wr64(st, ST_PAL_CHK, pal);
         dirty = 1;
     }
+    let cw_w: Int = ooda_sys_rd64(cw, CW_W);
+    let cw_h: Int = ooda_sys_rd64(cw, CW_H);
+    let hx: Int = ooda_sys_rd64(cw, CW_HVR_X);
+    let hy: Int = ooda_sys_rd64(cw, CW_HVR_Y);
+    let hbi: Int = if ooda_sys_rd64(st, ST_MODE) == 0 { fr_calc_hit_bi(cw_w, cw_h, hx, hy) } else { 0 - 1 };
+    if hbi != ooda_sys_rd64(st, ST_HOVER_BI) {
+        let _hb: Int = ooda_sys_wr64(st, ST_HOVER_BI, hbi);
+        dirty = 1;
+    }
+    let ttl: Int = ooda_sys_rd64(st, ST_PRESS_TTL);
+    if ttl > 0 {
+        let nttl: Int = ttl - 1;
+        let _pt: Int = ooda_sys_wr64(st, ST_PRESS_TTL, nttl);
+        if nttl == 0 { let _pb: Int = ooda_sys_wr64(st, ST_PRESS_BI, 0 - 1); }
+        dirty = 1;
+    }
     return dirty;
 }
 
@@ -46,6 +63,8 @@ pub fn main(_fr: &FsReadCap, _rn: &RandCap) -> Int {
         let init_mode: Int = if role >= 0 && role <= 2 { role } else { 0 };
         let _m: Int = ooda_sys_wr64(st, ST_MODE, init_mode);
         let _z: Int = ooda_sys_wr64(st, ST_ZOOM, 1);
+        let _hv: Int = ooda_sys_wr64(st, ST_HOVER_BI, 0 - 1) | ooda_sys_wr64(st, ST_PRESS_BI, 0 - 1) |
+            ooda_sys_wr64(st, ST_PRESS_TTL, 0);
         if init_mode == 0 { fr_seed_calc(st); }
         let mut kseq: Int = ooda_sys_rd64(cw, CW_KEY_SEQ);
         let mut cseq: Int = ooda_sys_rd64(cw, CW_CLK_SEQ);
@@ -64,6 +83,9 @@ pub fn main(_fr: &FsReadCap, _rn: &RandCap) -> Int {
                 fr_view_paint(st, cw, w, h, fmt);
                 let _rd: Int = ooda_sys_wr64(cw, CW_READY, 1);
                 let _fs: Int = ooda_sys_wr64(cw, CW_FRAME_SEQ, ooda_sys_rd64(cw, CW_FRAME_SEQ) + 1);
+                if ooda_sys_rd64(st, ST_PRESS_TTL) > 0 {
+                    let _nw2: Int = ooda_sys_notify_wait(0, 0, 16000);
+                }
             } else {
                 let _nw: Int = ooda_sys_notify_wait(0, 0, 16000);
             }
