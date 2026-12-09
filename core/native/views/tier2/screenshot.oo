@@ -1,0 +1,136 @@
+// # ooda-frame Native Screenshot Capture View (Zero-Alloc VMO)
+//
+// Descriptor: OOCARD1 name=screenshot role=11 layout=tile tagline=Region, Window & Full Screen Capture
+// Setup: Pure --target x86_64-openooda --forbid-recursion; ooda-standard/core/app/ui/native/widgets.oo.
+
+import "ooda-standard/core/app/ui/native/widgets.oo";
+import "core/native/proto.oo";
+import "core/native/text.oo";
+
+pub const ST_CAP_MODE: Int = 2176;
+pub const ST_CAP_CNT: Int = 2184;
+pub const ST_CAP_SEL: Int = 2192;
+pub const ST_CAP_DELAY: Int = 2200;
+
+fn fr_cap_mode_name(m: Int) -> String {
+    if m == 0 { return "Region"; }
+    if m == 1 { return "Window"; }
+    return "Full Screen";
+}
+
+fn fr_cap_mode_tag(m: Int) -> String {
+    if m == 0 { return "REG"; }
+    if m == 1 { return "WIN"; }
+    return "FULL";
+}
+
+pub fn fr_screenshot_hit(w: Int, h: Int, mx: Int, my: Int) -> Int {
+    let lw: Int = (w - 32) / 2;
+    let sh: Int = h - 58;
+    let mut bi: Int = 0;
+    while bi < 3 {
+        let by: Int = 84 + bi * 42;
+        if mx >= 24 && mx < lw && my >= by && my < by + 34 { return bi; }
+        bi = bi + 1;
+    }
+    if mx >= lw - 52 && mx < lw - 4 && my >= 214 && my < 240 { return 3; }
+    let cy: Int = 46 + sh - 48;
+    if mx >= 24 && mx < lw && my >= cy && my < cy + 36 { return 4; }
+    let rx: Int = 12 + lw + 8;
+    let rw: Int = w - 12 - rx;
+    let mut ri: Int = 0;
+    while ri < 4 {
+        let ry: Int = 84 + ri * 40;
+        if mx >= rx + 12 && mx < rx + rw - 12 && my >= ry && my < ry + 34 { return 10 + ri; }
+        ri = ri + 1;
+    }
+    return 0 - 1;
+}
+
+fn fr_paint_cap_ctrl(s: FrSurf, ns: UiNSurf, st: Int, lw: Int, sh: Int, mx: Int, my: Int) {
+    let bg: Int = ui_n_pal(s.cw, 0);
+    let fg: Int = ui_n_pal(s.cw, 4);
+    let mut_c: Int = ui_n_pal(s.cw, 5);
+    let acc: Int = ui_n_pal(s.cw, 6);
+    let pos: Int = (16 << 32) | 50;
+    let sz: Int = ((lw - 8) << 32) | (sh - 8);
+    let mode: Int = ooda_sys_rd64(st, ST_CAP_MODE) % 3;
+    let delay: Bool = ooda_sys_rd64(st, ST_CAP_DELAY) != 0;
+    fr_text_clip(s, pos, sz, 24, 58, "CAPTURE MODE", acc);
+    let mut bi: Int = 0;
+    while bi < 3 {
+        let by: Int = 84 + bi * 42;
+        let hover: Int = if mx >= 24 && mx < lw && my >= by && my < by + 34 { 16 } else { 0 };
+        let var: Int = if bi == mode { 1 } else { 0 };
+        let by2: Int = ui_n_btn_var(ns, (24 << 32) | (by & 4294967295), ((lw - 24) << 32) | 34, var, hover);
+        fr_text_clip(s, pos, sz, 36, by2 + 13, fr_cap_mode_name(bi), if var == 1 { bg } else { fg });
+        bi = bi + 1;
+    }
+    if sh > 220 {
+        fr_text_clip(s, pos, sz, 24, 222, "3s Delay", fg);
+        let sw_hov: Bool = mx >= lw - 52 && mx < lw - 4 && my >= 214 && my < 240;
+        ui_n_switch(ns, ((lw - 52) << 32) | 214, (48 << 32) | 26, delay, sw_hov);
+    }
+    let cy: Int = 46 + sh - 48;
+    if cy > 180 {
+        let chov: Int = if mx >= 24 && mx < lw && my >= cy && my < cy + 36 { 16 } else { 0 };
+        let cy2: Int = ui_n_btn_var(ns, (24 << 32) | (cy & 4294967295), ((lw - 24) << 32) | 36, 1, chov);
+        fr_text_clip(s, pos, sz, 38, cy2 + 14, "Capture Now", bg);
+        fr_text_clip(s, pos, sz, lw - 36, cy2 + 14, "QOI", mut_c);
+    }
+}
+
+fn fr_paint_cap_list(s: FrSurf, ns: UiNSurf, st: Int, rx: Int, rw: Int, sh: Int, mx: Int, my: Int) {
+    let fg: Int = ui_n_pal(s.cw, 4);
+    let mut_c: Int = ui_n_pal(s.cw, 5);
+    let acc: Int = ui_n_pal(s.cw, 6);
+    let pos: Int = ((rx + 6) << 32) | 50;
+    let sz: Int = ((rw - 12) << 32) | (sh - 8);
+    let cnt: Int = ooda_sys_rd64(st, ST_CAP_CNT);
+    let sel: Int = ooda_sys_rd64(st, ST_CAP_SEL) % 4;
+    fr_text_clip(s, pos, sz, rx + 14, 58, "RECENT CAPTURES", acc);
+    ui_n_badge(ns, ((rx + rw - 52) << 32) | 54, (40 << 32) | 18, 1);
+    let _cx: Int = fr_draw_int(s, pos, sz, rx + rw - 38, 59, cnt, ui_n_pal(s.cw, 0));
+    if cnt <= 0 {
+        ui_n_empty_state(ns, ((rx + 12) << 32) | 84, ((rw - 24) << 32) | (sh - 56), 32);
+        return;
+    }
+    let mut ri: Int = 0;
+    while ri < 4 && ri < cnt {
+        let ry: Int = 84 + ri * 40;
+        if ry + 34 < 46 + sh - 6 {
+            let hover: Bool = mx >= rx + 12 && mx < rx + rw - 12 && my >= ry && my < ry + 34;
+            ui_n_list_row(ns, ((rx + 12) << 32) | (ry & 4294967295), ((rw - 24) << 32) | 34, ri, hover, ri == sel);
+            let num: Int = cnt - ri;
+            fr_text_clip(s, pos, sz, rx + 22, ry + 13, "shot_", fg);
+            let nx: Int = fr_draw_int(s, pos, sz, rx + 52, ry + 13, num, fg);
+            fr_text_clip(s, pos, sz, nx, ry + 13, ".qoi", mut_c);
+            let mtag: String = fr_cap_mode_tag((num + 2) % 3);
+            ui_n_badge(ns, ((rx + rw - 64) << 32) | ((ry + 8) & 4294967295), (44 << 32) | 18, 3);
+            fr_text_clip(s, pos, sz, rx + rw - 56, ry + 13, mtag, fg);
+        }
+        ri = ri + 1;
+    }
+    if sh > 260 {
+        fr_text_clip(s, pos, sz, rx + 14, 46 + sh - 22, "/users/Pictures/shot_*.qoi", mut_c);
+    }
+}
+
+pub fn fr_paint_screenshot(s: FrSurf, st: Int, w: Int, h: Int) {
+    let ns: UiNSurf = UiNSurf { cw: s.cw, w: s.w, h: s.h, fmt: s.fmt };
+    let fg: Int = ui_n_pal(s.cw, 4);
+    let acc: Int = ui_n_pal(s.cw, 6);
+    let mx: Int = ooda_sys_rd64(s.cw, CW_HVR_X);
+    let my: Int = ooda_sys_rd64(s.cw, CW_HVR_Y);
+    let _hb: Int = ui_n_headerbar(ns, 0, (w << 32) | 38, 98, 64);
+    fr_text_clip(s, 0, (w << 32) | 38, 16, 14, "Screenshot", fg);
+    fr_text_clip(s, 0, (w << 32) | 38, w - 62, 14, "READY", acc);
+    let lw: Int = (w - 32) / 2;
+    let rx: Int = 12 + lw + 8;
+    let rw: Int = w - 12 - rx;
+    let sh: Int = h - 58;
+    ui_n_card(ns, 12, 46, lw, sh, 8);
+    ui_n_card(ns, rx, 46, rw, sh, 8);
+    fr_paint_cap_ctrl(s, ns, st, lw, sh, mx, my);
+    fr_paint_cap_list(s, ns, st, rx, rw, sh, mx, my);
+}

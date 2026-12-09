@@ -14,6 +14,8 @@ import "core/native/view.oo";
 import "core/native/views/photos.oo";
 import "core/native/views/notepad.oo";
 import "core/native/views/tier1/input.oo";
+import "core/native/views/tier2/input.oo";
+import "core/native/views/tier2/clock.oo";
 
 fn fr_loop_step(st: Int, cw: Int, kseq: &mut Int, cseq: &mut Int) -> Int {
     let mut dirty: Int = 0;
@@ -31,7 +33,7 @@ fn fr_loop_step(st: Int, cw: Int, kseq: &mut Int, cseq: &mut Int) -> Int {
         let cw_h: Int = ooda_sys_rd64(cw, CW_H);
         *cseq = cs;
         let _ca: Int = ooda_sys_wr64(cw, CW_CLK_ACK, cs);
-        dirty = dirty | fr_handle_click(st, cw_w, cw_h, cx, cy);
+        dirty = dirty | fr_handle_click(st, cw, cw_w, cw_h, cx, cy);
     }
     let pal: Int = fr_pal_checksum(cw);
     if pal != ooda_sys_rd64(st, ST_PAL_CHK) {
@@ -46,6 +48,7 @@ fn fr_loop_step(st: Int, cw: Int, kseq: &mut Int, cseq: &mut Int) -> Int {
     let hbi: Int = if mode == 0 { fr_calc_hit_bi(cw_w, cw_h, hx, hy) }
         else if mode == 1 { fr_photos_hit_bi(cw_w, cw_h, hx, hy) }
         else if mode == 5 || mode == 7 || mode == 8 || mode == 14 { fr_tier1_hit_bi(st, mode, cw_w, cw_h, hx, hy) }
+        else if mode == 3 || mode == 4 || mode == 11 || mode == 15 { fr_tier2_hit_bi(st, mode, cw_w, cw_h, hx, hy) }
         else { 0 - 1 };
     if hbi != ooda_sys_rd64(st, ST_HOVER_BI) {
         let _hb: Int = ooda_sys_wr64(st, ST_HOVER_BI, hbi);
@@ -56,6 +59,10 @@ fn fr_loop_step(st: Int, cw: Int, kseq: &mut Int, cseq: &mut Int) -> Int {
         let nttl: Int = ttl - 1;
         let _pt: Int = ooda_sys_wr64(st, ST_PRESS_TTL, nttl);
         if nttl == 0 { let _pb: Int = ooda_sys_wr64(st, ST_PRESS_BI, 0 - 1); }
+        dirty = 1;
+    }
+    if mode == 3 && ooda_sys_rd64(st, ST_SW_RUN) != 0 {
+        let _cs: Int = ooda_sys_wr64(st, ST_SW_CS, ooda_sys_rd64(st, ST_SW_CS) + 1);
         dirty = 1;
     }
     return dirty;
@@ -74,6 +81,7 @@ pub fn main(_fr: &FsReadCap, _rn: &RandCap) -> Int {
             ooda_sys_wr64(st, ST_PRESS_TTL, 0);
         fr_seed_calc(st);
         fr_seed_notepad(st);
+        fr_seed_tier2(st);
         let _s0: Int = ooda_sys_wr64(st, ST_SET_AUTO_TZ, 1) | ooda_sys_wr64(st, ST_TEL_TICK, 1);
         let mut kseq: Int = ooda_sys_rd64(cw, CW_KEY_SEQ);
         let mut cseq: Int = ooda_sys_rd64(cw, CW_CLK_SEQ);

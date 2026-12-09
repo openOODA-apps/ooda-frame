@@ -11,6 +11,7 @@ import "core/native/proto.oo";
 import "core/native/fx.oo";
 import "core/native/views/photos.oo";
 import "core/native/views/tier1/input.oo";
+import "core/native/views/tier2/input.oo";
 
 fn fr_expr_push(st: Int, ch: Int) {
     let n: Int = ooda_sys_rd64(st, ST_EXPR_LEN);
@@ -161,7 +162,7 @@ fn fr_tok_to_bi(tok: Int) -> Int {
 
 pub fn fr_handle_key(st: Int, ch: Int) -> Int {
     if ch == 9 {
-        let m: Int = (ooda_sys_rd64(st, ST_MODE) + 1) % 15;
+        let m: Int = (ooda_sys_rd64(st, ST_MODE) + 1) % 16;
         let _w: Int = ooda_sys_wr64(st, ST_MODE, m);
         return 1;
     }
@@ -188,9 +189,8 @@ pub fn fr_handle_key(st: Int, ch: Int) -> Int {
         }
         return 1;
     }
-    if mode == 5 || mode == 7 || mode == 8 || mode == 14 {
-        return fr_tier1_key(st, mode, ch);
-    }
+    if mode == 5 || mode == 7 || mode == 8 || mode == 14 { return fr_tier1_key(st, mode, ch); }
+    if mode == 3 || mode == 4 || mode == 11 || mode == 15 { return fr_tier2_key(st, mode, ch); }
     return 1;
 }
 
@@ -208,7 +208,7 @@ pub fn fr_seed_calc(st: Int) {
     let _t: Int = ooda_sys_wr64(st, ST_TAPE_BUF, 129600) | ooda_sys_wr64(st, ST_TAPE_BUF + 8, 33280);
 }
 
-pub fn fr_handle_click(st: Int, w: Int, h: Int, cx: Int, cy: Int) -> Int {
+pub fn fr_handle_click(st: Int, cw: Int, w: Int, h: Int, cx: Int, cy: Int) -> Int {
     let mode: Int = ooda_sys_rd64(st, ST_MODE);
     if mode == 0 {
         let bi: Int = fr_calc_hit_bi(w, h, cx, cy);
@@ -242,9 +242,8 @@ pub fn fr_handle_click(st: Int, w: Int, h: Int, cx: Int, cy: Int) -> Int {
         let _i: Int = ooda_sys_wr64(st, ST_IMG_IDX, (ooda_sys_rd64(st, ST_IMG_IDX) + 1) % 3);
         return 1;
     }
-    if mode == 5 || mode == 7 || mode == 8 || mode == 14 {
-        return fr_tier1_click(st, mode, w, h, cx, cy);
-    }
+    if mode == 5 || mode == 7 || mode == 8 || mode == 14 { return fr_tier1_click(st, cw, mode, w, h, cx, cy); }
+    if mode == 3 || mode == 4 || mode == 11 || mode == 15 { return fr_tier2_click(st, mode, w, h, cx, cy); }
     let _pt: Int = ooda_sys_wr64(st, ST_PRESS_TTL, 5);
     return 1;
 }

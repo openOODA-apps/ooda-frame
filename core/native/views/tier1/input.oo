@@ -79,13 +79,16 @@ fn fr_tier1_click_files(st: Int, hit: Int) -> Int {
     return 0;
 }
 
-fn fr_tier1_click_settings(st: Int, hit: Int) -> Int {
+fn fr_tier1_click_settings(st: Int, cw: Int, hit: Int) -> Int {
     if hit >= 0 && hit < 4 {
         let _t: Int = ooda_sys_wr64(st, ST_SET_TAB, hit);
         return 1;
     }
     if hit >= 10 && hit < 13 {
-        let _th: Int = ooda_sys_wr64(st, ST_SET_THEME, hit - 10);
+        let preset_idx: Int = hit - 10;
+        let _th: Int = ooda_sys_wr64(st, ST_SET_THEME, preset_idx);
+        let _mr: Int = ooda_sys_wr64(cw, CW_MODE_REQ, 100 + preset_idx) |
+            ooda_sys_wr64(cw, CW_MODE_TGT, preset_idx);
         return 1;
     }
     if hit == 20 {
@@ -108,7 +111,7 @@ fn fr_tier1_click_settings(st: Int, hit: Int) -> Int {
     return 0;
 }
 
-pub fn fr_tier1_click(st: Int, mode: Int, w: Int, h: Int, cx: Int, cy: Int) -> Int {
+pub fn fr_tier1_click(st: Int, cw: Int, mode: Int, w: Int, h: Int, cx: Int, cy: Int) -> Int {
     let hit: Int = fr_tier1_hit_bi(st, mode, w, h, cx, cy);
     if hit < 0 { return 0; }
     if mode == 5 {
@@ -129,6 +132,6 @@ pub fn fr_tier1_click(st: Int, mode: Int, w: Int, h: Int, cx: Int, cy: Int) -> I
             ooda_sys_wr64(st, ST_PRESS_TTL, 5);
         return 1;
     }
-    if mode == 14 { return fr_tier1_click_settings(st, hit); }
+    if mode == 14 { return fr_tier1_click_settings(st, cw, hit); }
     return 0;
 }

@@ -1,0 +1,165 @@
+// # ooda-frame Native Clock & Stopwatch View (Zero-Alloc VMO)
+//
+// Descriptor: OOCARD1 name=clock role=3 layout=tile tagline=World Clock & Stopwatch Timer
+// Setup: Pure --target x86_64-openooda --forbid-recursion; ooda-standard/core/app/ui/native/widgets.oo.
+
+import "ooda-standard/core/app/ui/native/widgets.oo";
+import "core/native/proto.oo";
+import "core/native/text.oo";
+
+pub const ST_CLK_CITY: Int = 2048;
+pub const ST_SW_RUN: Int = 2056;
+pub const ST_SW_CS: Int = 2064;
+pub const ST_SW_LAPS: Int = 2072;
+pub const ST_SW_LAP0: Int = 2080;
+
+fn fr_clk_city_name(idx: Int) -> String {
+    if idx == 0 { return "Honolulu"; }
+    if idx == 1 { return "UTC"; }
+    if idx == 2 { return "Tokyo"; }
+    return "London";
+}
+
+fn fr_clk_city_tz(idx: Int) -> String {
+    if idx == 0 { return "HST -10"; }
+    if idx == 1 { return "UTC +00"; }
+    if idx == 2 { return "JST +09"; }
+    return "GMT +00";
+}
+
+fn fr_clk_draw_2d(s: FrSurf, pos: Int, sz: Int, x: Int, y: Int, v: Int, rgb: Int) -> Int {
+    let d0: Int = (v / 10) % 10;
+    let d1: Int = v % 10;
+    fr_glyph_clip(s, pos, sz, x, y, 48 + d0, rgb);
+    fr_glyph_clip(s, pos, sz, x + 6, y, 48 + d1, rgb);
+    return x + 12;
+}
+
+pub fn fr_clock_hit(w: Int, _h: Int, mx: Int, my: Int) -> Int {
+    let lw: Int = (w - 32) / 2;
+    let mut i: Int = 0;
+    while i < 4 {
+        let ry: Int = 86 + i * 44;
+        if mx >= 20 && mx < 4 + lw && my >= ry && my < ry + 38 { return i; }
+        i = i + 1;
+    }
+    let rx: Int = 12 + lw + 8;
+    let rw: Int = w - 12 - rx;
+    let bw: Int = (rw - 40) / 3;
+    let mut bi: Int = 0;
+    while bi < 3 && bw > 20 {
+        let bx: Int = rx + 12 + bi * (bw + 8);
+        if mx >= bx && mx < bx + bw && my >= 128 && my < 162 { return 10 + bi; }
+        bi = bi + 1;
+    }
+    return 0 - 1;
+}
+
+fn fr_paint_clk_world(s: FrSurf, ns: UiNSurf, st: Int, lw: Int, sh: Int, mx: Int, my: Int) {
+    let fg: Int = ui_n_pal(s.cw, 4);
+    let mut_c: Int = ui_n_pal(s.cw, 5);
+    let acc: Int = ui_n_pal(s.cw, 6);
+    let pos: Int = (16 << 32) | 50;
+    let sz: Int = ((lw - 8) << 32) | (sh - 8);
+    let sel: Int = ooda_sys_rd64(st, ST_CLK_CITY) % 4;
+    let base_sec: Int = 33044 + (ooda_sys_rd64(st, ST_SW_CS) / 10);
+    fr_text_clip(s, pos, sz, 22, 58, "WORLD CLOCK", acc);
+    let mut i: Int = 0;
+    while i < 4 {
+        let ry: Int = 86 + i * 44;
+        if ry + 38 < 46 + sh - 6 {
+            let hov: Bool = mx >= 20 && mx < 4 + lw && my >= ry && my < ry + 38;
+            ui_n_list_row(ns, (20 << 32) | (ry & 4294967295), ((lw - 16) << 32) | 38, i, hov, i == sel);
+            fr_text_clip(s, pos, sz, 30, ry + 8, fr_clk_city_name(i), fg);
+            fr_text_clip(s, pos, sz, 30, ry + 22, fr_clk_city_tz(i), mut_c);
+            let off_h: Int = if i == 0 { 14 } else if i == 2 { 9 } else { 0 };
+            let tot: Int = (base_sec + off_h * 3600) % 86400;
+            let hh: Int = tot / 3600;
+            let mm: Int = (tot % 3600) / 60;
+            let ss: Int = tot % 60;
+            let tx: Int = lw - 54;
+            if tx > 90 {
+                let x1: Int = fr_clk_draw_2d(s, pos, sz, tx, ry + 14, hh, if i == sel { acc } else { fg });
+                fr_text_clip(s, pos, sz, x1, ry + 14, ":", mut_c);
+                let x2: Int = fr_clk_draw_2d(s, pos, sz, x1 + 6, ry + 14, mm, if i == sel { acc } else { fg });
+                fr_text_clip(s, pos, sz, x2, ry + 14, ":", mut_c);
+                let _x3: Int = fr_clk_draw_2d(s, pos, sz, x2 + 6, ry + 14, ss, mut_c);
+            }
+        }
+        i = i + 1;
+    }
+}
+
+fn fr_paint_clk_sw(s: FrSurf, ns: UiNSurf, st: Int, rx: Int, rw: Int, sh: Int, mx: Int, my: Int) {
+    let bg: Int = ui_n_pal(s.cw, 0);
+    let fg: Int = ui_n_pal(s.cw, 4);
+    let mut_c: Int = ui_n_pal(s.cw, 5);
+    let acc: Int = ui_n_pal(s.cw, 6);
+    let pos: Int = ((rx + 6) << 32) | 50;
+    let sz: Int = ((rw - 12) << 32) | (sh - 8);
+    let run: Int = ooda_sys_rd64(st, ST_SW_RUN);
+    let ds: Int = ooda_sys_rd64(st, ST_SW_CS);
+    fr_text_clip(s, pos, sz, rx + 14, 58, "STOPWATCH / TIMER", acc);
+    ui_n_badge(ns, ((rx + rw - 66) << 32) | 54, (54 << 32) | 18, if run != 0 { 3 } else { 0 });
+    fr_text_clip(s, pos, sz, rx + rw - 56, 59, if run != 0 { "RUN" } else { "IDLE" }, fg);
+    let mm: Int = (ds / 600) % 60;
+    let ss: Int = (ds / 10) % 60;
+    let d: Int = ds % 10;
+    let tx: Int = rx + 18;
+    let x1: Int = fr_clk_draw_2d(s, pos, sz, tx, 92, mm, fg);
+    fr_text_clip(s, pos, sz, x1, 92, ":", acc);
+    let x2: Int = fr_clk_draw_2d(s, pos, sz, x1 + 6, 92, ss, fg);
+    fr_text_clip(s, pos, sz, x2, 92, ".", acc);
+    let _x3: Int = fr_draw_int(s, pos, sz, x2 + 6, 92, d, acc);
+    let bw: Int = (rw - 40) / 3;
+    let mut bi: Int = 0;
+    while bi < 3 && bw > 20 {
+        let bx: Int = rx + 12 + bi * (bw + 8);
+        let hov: Int = if mx >= bx && mx < bx + bw && my >= 128 && my < 162 { 16 } else { 0 };
+        let var: Int = if bi == 0 { 1 } else { 0 };
+        let by2: Int = ui_n_btn_var(ns, (bx << 32) | 128, (bw << 32) | 34, var, hov);
+        let lbl: String = if bi == 0 { if run != 0 { "Pause" } else { "Start" } }
+            else if bi == 1 { "Lap" } else { "Reset" };
+        fr_text_clip(s, pos, sz, bx + 8, by2 + 13, lbl, if var == 1 { bg } else { fg });
+        bi = bi + 1;
+    }
+    let laps: Int = ooda_sys_rd64(st, ST_SW_LAPS);
+    if laps == 0 && sh > 160 {
+        ui_n_empty_state(ns, ((rx + 12) << 32) | 172, ((rw - 24) << 32) | (sh - 134), 28);
+        fr_text_clip(s, pos, sz, rx + 24, 178, "No laps recorded", mut_c);
+    } else {
+        let mut li: Int = 0;
+        while li < laps && li < 4 {
+            let ly: Int = 172 + li * 30;
+            if ly + 28 < 46 + sh - 6 {
+                ui_n_list_row(ns, ((rx + 12) << 32) | (ly & 4294967295), ((rw - 24) << 32) | 28, li, false, false);
+                fr_text_clip(s, pos, sz, rx + 20, ly + 10, "Lap", mut_c);
+                let _lx: Int = fr_draw_int(s, pos, sz, rx + 42, ly + 10, li + 1, fg);
+                let lv: Int = ooda_sys_rd64(st, ST_SW_LAP0 + li * 8);
+                let lx1: Int = fr_clk_draw_2d(s, pos, sz, rx + rw - 68, ly + 10, (lv / 600) % 60, acc);
+                fr_text_clip(s, pos, sz, lx1, ly + 10, ":", mut_c);
+                let _lx2: Int = fr_clk_draw_2d(s, pos, sz, lx1 + 6, ly + 10, (lv / 10) % 60, fg);
+            }
+            li = li + 1;
+        }
+    }
+}
+
+pub fn fr_paint_clock(s: FrSurf, st: Int, w: Int, h: Int) {
+    let ns: UiNSurf = UiNSurf { cw: s.cw, w: s.w, h: s.h, fmt: s.fmt };
+    let fg: Int = ui_n_pal(s.cw, 4);
+    let acc: Int = ui_n_pal(s.cw, 6);
+    let mx: Int = ooda_sys_rd64(s.cw, CW_HVR_X);
+    let my: Int = ooda_sys_rd64(s.cw, CW_HVR_Y);
+    let _hb: Int = ui_n_headerbar(ns, 0, (w << 32) | 38, 64, 58);
+    fr_text_clip(s, 0, (w << 32) | 38, 16, 14, "Clock", fg);
+    fr_text_clip(s, 0, (w << 32) | 38, w - 58, 14, "UTC", acc);
+    let lw: Int = (w - 32) / 2;
+    let rx: Int = 12 + lw + 8;
+    let rw: Int = w - 12 - rx;
+    let sh: Int = h - 58;
+    ui_n_card(ns, 12, 46, lw, sh, 8);
+    ui_n_card(ns, rx, 46, rw, sh, 8);
+    fr_paint_clk_world(s, ns, st, lw, sh, mx, my);
+    fr_paint_clk_sw(s, ns, st, rx, rw, sh, mx, my);
+}
