@@ -1,0 +1,105 @@
+// # ooda-frame Media Viewer Pane Renderer
+//
+// Logline: Probes media stream headers via media_sniff and paints codec badge, waveform, timeline, and pipeline info.
+// Setup: Imports ooda-standard magic.oo, byte.oo, split.oo, and ooda-frame canvas/text/theme/widget helpers.
+// Beats:
+//   1. Probe up to 512 bytes of resolved source path via read_file + byte_get and identify tag via media_sniff.
+//   2. Paint a 999px codec pill badge, ellipsized stream source, and stylized waveform bars.
+//   3. Paint an 8px timeline progress bar and ooda-standard/core/app/ui/media/* pipeline summary.
+
+import "ooda-standard/core/app/ui/media/sniff_grp/magic.oo";
+import "ooda-standard/core/app/ui/layout/split.oo";
+import "ooda-standard/core/primitives/byte.oo";
+import "core/schema/frame_doc.oo";
+import "core/render/text_box.oo";
+import "core/render/gfx2d.oo";
+import "core/render/gfx2d_shapes.oo";
+import "core/render/theme_sync.oo";
+import "core/render/pane_widgets.oo";
+
+fn media_probe_bytes(raw: String, max_n: Int) -> List[Int] {
+    let n0: Int = bytes_len(raw);
+    let n: Int = if n0 > max_n { max_n } else { n0 };
+    let mut bs: List[Int] = list_new();
+    let mut i: Int = 0;
+    while i < n {
+        bs = list_push(bs, byte_get(raw, i));
+        i = i + 1;
+    }
+    return bs;
+}
+
+pub fn media_probe_tag(fr: &FsReadCap, env: &EnvCap, src: String) -> String {
+    let apath: String = resolve_asset_path(fr, env, src);
+    let raw: String = if apath != "" && path_exists(fr, apath) {
+        match read_file(fr, apath) { Ok(s) => s, Err(_) => "" }
+    } else { "" };
+    let tag8: String = media_sniff(media_probe_bytes(raw, 8), "");
+    if tag8 != "" && tag8 != "unknown" { return tag8; }
+    let tag: String = media_sniff(media_probe_bytes(raw, 512), src);
+    return if tag == "" { "unknown" } else { tag };
+}
+
+fn media_draw_badge(c: &mut FrameCanvas, pal: FramePalette, x: Int, y: Int, tag: String) -> Int {
+    let bw: Int = chars_len(tag) * 6 + 18;
+    fc_sdf_rrect_fill(c, x, y, bw, 18, 999, pal.bg);
+    fc_sdf_rrect_stroke(c, x, y, bw, 18, 999, pal.accent);
+    fc_draw_text_ellip(c, x + 9, y + 6, bw - 18, tag, pal.accent, 1);
+    return bw;
+}
+
+fn media_draw_waveform(c: &mut FrameCanvas, pal: FramePalette, x: Int, y: Int, w: Int, h: Int) {
+    if w < 24 || h < 18 { return; }
+    fc_sdf_rrect_fill(c, x, y, w, h, 8, pal.bg);
+    fc_sdf_rrect_stroke(c, x, y, w, h, 8, pal.border);
+    let mid_y: Int = y + h / 2;
+    fc_fill_rect(c, x + 8, mid_y, w - 16, 1, pal.border);
+    let bars: Int = (w - 16) / 6;
+    let amps: List[Int] = [22, 48, 76, 94, 58, 34, 66, 88, 72, 40, 62, 90, 50, 28, 60, 84];
+    let mut i: Int = 0;
+    while i < bars {
+        let amp: Int = list_get(&amps, i % 16);
+        let bh: Int = (amp * (h - 10)) / 200;
+        let col: Int = if (i * 3) < bars { pal.accent } else if (i % 4) == 0 { pal.ok } else { pal.muted };
+        fc_sdf_rrect_fill(c, x + 8 + i * 6, mid_y - bh, 4, bh * 2 + 1, 2, col);
+        i = i + 1;
+    }
+}
+
+fn media_draw_timeline(c: &mut FrameCanvas, pal: FramePalette, x: Int, y: Int, w: Int, props: String) {
+    if w < 48 { return; }
+    fc_sdf_rrect_fill(c, x, y, w, 8, 999, pal.bg);
+    fc_sdf_rrect_stroke(c, x, y, w, 8, 999, pal.border);
+    let fill_w: Int = (w * 38) / 100;
+    if fill_w >= 8 {
+        fc_sdf_rrect_fill(c, x, y, fill_w, 8, 999, pal.accent);
+    }
+    let pipe: String = if props != "" {
+        "ooda-standard/core/app/ui/media/* | " + props
+    } else {
+        "ooda-standard/core/app/ui/media/*"
+    };
+    fc_draw_text_ellip(c, x, y + 14, w, pipe, pal.muted, 1);
+}
+
+pub fn paint_media_pane(fr: &FsReadCap, env: &EnvCap, c: &mut FrameCanvas, pal: FramePalette, r: UiRect, p: FramePane) {
+    let aw: Int = if r.w > 24 { r.w - 24 } else { 0 };
+    if aw < 24 || r.h < 48 { return; }
+    let tag: String = media_probe_tag(fr, env, p.source);
+    let bw: Int = media_draw_badge(c, pal, r.x + 12, r.y + 32, tag);
+    let sx: Int = r.x + 12 + bw + 8;
+    let sw: Int = r.x + r.w - 12 - sx;
+    if sw > 24 {
+        fc_draw_text_ellip(c, sx, r.y + 38, sw, p.source, pal.fg, 1);
+    }
+    let wave_y: Int = r.y + 56;
+    let foot_h: Int = 34;
+    let wave_h: Int = if r.y + r.h - foot_h - wave_y > 18 { r.y + r.h - foot_h - wave_y } else { 0 };
+    if wave_h >= 20 {
+        media_draw_waveform(c, pal, r.x + 12, wave_y, aw, wave_h);
+    }
+    let tl_y: Int = r.y + r.h - 28;
+    if tl_y > r.y + 52 {
+        media_draw_timeline(c, pal, r.x + 12, tl_y, aw, p.props);
+    }
+}

@@ -16,6 +16,7 @@ import "core/render/img_dec.oo";
 import "core/render/gfx2d_pane.oo";
 import "core/render/gfx3d_pane.oo";
 import "core/render/pane_widgets.oo";
+import "core/render/media_pane.oo";
 
 fn paint_header_bar(c: &mut FrameCanvas, pal: FramePalette, sk: FrameSkeleton, doc: FrameDoc) {
     let hh: Int = sk.header.h;
@@ -109,6 +110,10 @@ fn paint_chart_img_other(fr: &FsReadCap, env: &EnvCap, c: &mut FrameCanvas, pal:
     }
     if p.kind == "audio" {
         paint_audio_pane(c, pal, r, p);
+        return;
+    }
+    if p.kind == "media" {
+        paint_media_pane(fr, env, c, pal, r, p);
         return;
     }
     fc_draw_text_wrap(c, r.x + 12, r.y + 32, r.w - 24, r.h - 44, "> " + p.source, pal.fg, 1);

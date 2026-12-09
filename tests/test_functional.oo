@@ -70,8 +70,10 @@ fn test_consolidated_apps(fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap, en
     let c_ok: Bool = test_frame_file(fr, fw, env, "frames/clock.oot", sbox + "/clock.ppm");
     let l_ok: Bool = test_frame_file(fr, fw, env, "frames/calendar.oot", sbox + "/calendar.ppm");
     let s_ok: Bool = test_frame_file(fr, fw, env, "frames/screenshot.oot", sbox + "/screenshot.ppm");
-    k = k + ok(c_ok && l_ok && s_ok,
-        "clock, calendar, and screenshot .oot frames parse, render 640x400 PPM, and run TUI");
+    let md_ok: Bool = frame_kind_ok("media") &&
+        test_frame_file(fr, fw, env, "frames/media.oot", sbox + "/media.ppm");
+    k = k + ok(c_ok && l_ok && s_ok && md_ok,
+        "clock, calendar, screenshot, and media .oot frames parse, render 640x400 PPM, and run TUI");
     return k;
 }
 

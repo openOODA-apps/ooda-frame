@@ -49,7 +49,11 @@ pub fn main(fr: &FsReadCap, proc: &ProcessCap, env: &EnvCap, _args: List[String]
     n = n + ok(str_starts_with(bad_src, "refused:"), "non-allowlisted cmd: probe refused");
     n = n + ok(frame_calc_eval("10 / 0").is_err() && frame_calc_eval("2 + * 3").is_err(), "div-by-zero & bad expr refused");
     n = n + ok(!pin_slug_ok("../evil") && !pin_slug_ok("bad slug"), "unsafe pin slugs refused");
-    println("PASS: " + n.to_string() + "/8 assertions");
-    if n == 8 { return Ok(0); }
+    let s_med_bad: String = "title=M\ntheme=system\nlayout=split_h\ncaps=FsRead,Sys\npane=stage|media|../../secret.qoi|\n";
+    let bad_med: Result[FrameDoc, String] = frame_parse(s_med_bad);
+    n = n + ok(bad_med.is_ok() && frame_validate(match bad_med { Ok(d) => d, Err(_) => frame_doc_default() }).is_err(),
+        "media pane traversal and privileged caps refused");
+    println("PASS: " + n.to_string() + "/9 assertions");
+    if n == 9 { return Ok(0); }
     return Err("refusal suite failed");
 }
