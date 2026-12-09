@@ -2,6 +2,8 @@
 //
 // Logline: Zero-alloc keyboard, click, and hover hit-testing for roles 3, 4, 11, and 15.
 // Setup: Pure --target x86_64-openooda --forbid-recursion; zero heap allocations.
+// Beats:
+//   1. Dispatches Clock, Calendar, Screenshot, and Software pointer and keyboard events.
 
 import "core/native/proto.oo";
 import "core/native/views/tier2/clock.oo";

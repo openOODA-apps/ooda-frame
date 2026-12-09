@@ -4,5 +4,15 @@
 // Setup: Pure import anchor for library consumers and test suites; zero ambient authority.
 // Beats:
 //   1. Export core/anchor.oo so callers import a single root capability-free surface.
+//   2. Keep root package surface compliant with Power-of-2 Shape Law (16..256 lines).
+//   3. Preserve clean separation between core/native/ VMO runtime and CLI/host surfaces.
 
 import "core/anchor.oo";
+
+pub fn ooda_frame_pkg_version() -> String {
+    return "0.9.0";
+}
+
+pub fn ooda_frame_pkg_name() -> String {
+    return "ooda-frame";
+}

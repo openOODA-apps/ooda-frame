@@ -1,11 +1,18 @@
 // # ooda-frame Native Image Flasher View (Zero-Alloc VMO)
 //
-// Descriptor: OOCARD1 name=flasher role=20 layout=tile tagline=USB & NVMe Image Flasher
-// Setup: Pure --target x86_64-openooda --forbid-recursion; ooda-standard/core/app/ui/native/widgets.oo.
+// Logline: Flat Omarchy USB & NVMe image flasher with safety lock switch and target selector.
+// Setup: Pure --target x86_64-openooda --forbid-recursion; ooda-standard/core/app/ui/native/{proto,surf,kit,widgets}.oo.
+// Beats:
+//   1. Renders slim 24px headerbar with Min/Max/Float-Tile/Close and image picker + safety lock.
+//   2. Renders target device list rows and Flash action button with hover highlights.
 
+import "ooda-standard/core/app/ui/native/proto.oo";
+import "ooda-standard/core/app/ui/native/surf.oo";
+import "ooda-standard/core/app/ui/native/kit.oo";
 import "ooda-standard/core/app/ui/native/widgets.oo";
 import "core/native/proto.oo";
 import "core/native/text.oo";
+import "core/native/fx.oo";
 
 pub const ST_FL_IMG: Int = 2728;
 pub const ST_FL_DEV: Int = 2736;
@@ -30,100 +37,95 @@ fn fr_fl_dev_sz(idx: Int) -> String {
 }
 
 pub fn fr_flasher_hit(w: Int, h: Int, mx: Int, my: Int) -> Int {
-    let lw: Int = (w - 32) / 2;
+    let lw: Int = (w - 24) / 2;
     let mut ii: Int = 0;
     while ii < 2 {
-        let iy: Int = 82 + ii * 40;
-        if mx >= 20 && mx < 4 + lw && my >= iy && my < iy + 34 { return ii; }
+        let iy: Int = 58 + ii * 38;
+        if mx >= 14 && mx < 2 + lw && my >= iy && my < iy + 32 { return ii; }
         ii = ii + 1;
     }
-    if mx >= lw - 48 && mx < lw && my >= 180 && my < 206 { return 5; }
-    let rx: Int = 12 + lw + 8;
-    let rw: Int = w - 12 - rx;
+    if mx >= lw - 48 && mx < lw && my >= 152 && my < 178 { return 5; }
+    let rx: Int = 8 + lw + 8;
+    let rw: Int = w - 8 - rx;
     let mut di: Int = 0;
     while di < 3 {
-        let dy: Int = 82 + di * 44;
-        if mx >= rx + 10 && mx < rx + rw - 10 && my >= dy && my < dy + 38 { return 10 + di; }
+        let dy: Int = 58 + di * 42;
+        if mx >= rx + 10 && mx < rx + rw - 10 && my >= dy && my < dy + 36 { return 10 + di; }
         di = di + 1;
     }
-    let fy: Int = h - 52;
-    if mx >= rx + 12 && mx < rx + rw - 12 && my >= fy && my < fy + 34 { return 20; }
+    let fy: Int = h - 46;
+    if mx >= rx + 10 && mx < rx + rw - 10 && my >= fy && my < fy + 32 { return 20; }
     return 0 - 1;
 }
 
-fn fr_paint_fl_left(s: FrSurf, ns: UiNSurf, st: Int, lw: Int, sh: Int, mx: Int, my: Int) {
+fn fr_paint_fl_left(s: UiNSurf, st: Int, lw: Int, sh: Int, mx: Int, my: Int) {
     let fg: Int = ui_n_pal(s.cw, 4);
     let mut_c: Int = ui_n_pal(s.cw, 5);
     let acc: Int = ui_n_pal(s.cw, 6);
-    let pos: Int = (16 << 32) | 50;
-    let sz: Int = ((lw - 8) << 32) | (sh - 8);
+    let pos: Int = (12 << 32) | 30;
+    let sz: Int = ((lw - 8) << 32) | (sh - 6);
     let img: Int = ooda_sys_rd64(st, ST_FL_IMG) % 2;
     let lock: Bool = ooda_sys_rd64(st, ST_FL_LOCK) != 0;
-    fr_text_clip(s, pos, sz, 22, 58, "IMAGE PICKER", acc);
+    fr_text_clip(s, pos, sz, 16, 38, "IMAGE PICKER", acc);
     let mut ii: Int = 0;
     while ii < 2 {
-        let iy: Int = 82 + ii * 40;
-        let hov: Bool = mx >= 20 && mx < 4 + lw && my >= iy && my < iy + 34;
-        ui_n_list_row(ns, (20 << 32) | (iy & 4294967295), ((lw - 16) << 32) | 34, ii, hov, ii == img);
-        fr_text_clip(s, pos, sz, 30, iy + 13, fr_fl_img_name(ii), if ii == img { acc } else { fg });
+        let iy: Int = 58 + ii * 38;
+        let hov: Bool = mx >= 14 && mx < 2 + lw && my >= iy && my < iy + 32;
+        ui_n_list_row(s, (14 << 32) | (iy & 4294967295), ((lw - 12) << 32) | 32, ii, hov, ii == img);
+        fr_text_clip(s, pos, sz, 24, iy + 12, fr_fl_img_name(ii), if ii == img { acc } else { fg });
         ii = ii + 1;
     }
-    if sh > 160 {
-        fr_text_clip(s, pos, sz, 22, 188, "Safety Lock", fg);
-        let sw_hov: Bool = mx >= lw - 48 && mx < lw && my >= 180 && my < 206;
-        ui_n_switch(ns, ((lw - 48) << 32) | 180, (48 << 32) | 26, lock, sw_hov);
-        fr_text_clip(s, pos, sz, 22, 220, if lock { "Armed: write blocked" } else { "Unlocked: ready" },
+    if sh > 140 {
+        fr_text_clip(s, pos, sz, 16, 160, "Safety Lock", fg);
+        let sw_hov: Bool = mx >= lw - 48 && mx < lw && my >= 152 && my < 178;
+        ui_n_switch(s, ((lw - 48) << 32) | 152, (48 << 32) | 26, lock, sw_hov);
+        fr_text_clip(s, pos, sz, 16, 192, if lock { "Armed: write blocked" } else { "Unlocked: ready" },
             if lock { mut_c } else { acc });
     }
 }
 
-fn fr_paint_fl_right(s: FrSurf, ns: UiNSurf, st: Int, rx: Int, rw: Int, h: Int, mx: Int, my: Int) {
+fn fr_paint_fl_right(s: UiNSurf, st: Int, rx: Int, rw: Int, h: Int, mx: Int, my: Int) {
     let bg: Int = ui_n_pal(s.cw, 0);
     let fg: Int = ui_n_pal(s.cw, 4);
     let mut_c: Int = ui_n_pal(s.cw, 5);
     let acc: Int = ui_n_pal(s.cw, 6);
-    let sh: Int = h - 58;
-    let pos: Int = ((rx + 6) << 32) | 50;
-    let sz: Int = ((rw - 12) << 32) | (sh - 8);
+    let sh: Int = h - 36;
+    let pos: Int = ((rx + 6) << 32) | 30;
+    let sz: Int = ((rw - 12) << 32) | (sh - 6);
     let dev: Int = ooda_sys_rd64(st, ST_FL_DEV) % 3;
     let lock: Bool = ooda_sys_rd64(st, ST_FL_LOCK) != 0;
     let prog: Int = ooda_sys_rd64(st, ST_FL_PROG);
-    fr_text_clip(s, pos, sz, rx + 14, 58, "TARGET DEVICE", acc);
+    fr_text_clip(s, pos, sz, rx + 12, 38, "TARGET DEVICE", acc);
     let mut di: Int = 0;
     while di < 3 {
-        let dy: Int = 82 + di * 44;
-        if dy + 38 < h - 62 {
-            let hov: Bool = mx >= rx + 10 && mx < rx + rw - 10 && my >= dy && my < dy + 38;
-            ui_n_list_row(ns, ((rx + 10) << 32) | (dy & 4294967295), ((rw - 20) << 32) | 38, di, hov, di == dev);
-            fr_text_clip(s, pos, sz, rx + 18, dy + 13, fr_fl_dev_name(di), fg);
-            ui_n_badge(ns, ((rx + rw - 64) << 32) | ((dy + 9) & 4294967295), (44 << 32) | 18, 0);
-            fr_text_clip(s, pos, sz, rx + rw - 54, dy + 14, fr_fl_dev_sz(di), mut_c);
+        let dy: Int = 58 + di * 42;
+        if dy + 36 < h - 54 {
+            let hov: Bool = mx >= rx + 10 && mx < rx + rw - 10 && my >= dy && my < dy + 36;
+            ui_n_list_row(s, ((rx + 10) << 32) | (dy & 4294967295), ((rw - 20) << 32) | 36, di, hov, di == dev);
+            fr_text_clip(s, pos, sz, rx + 18, dy + 12, fr_fl_dev_name(di), fg);
+            ui_n_badge(s, ((rx + rw - 60) << 32) | ((dy + 8) & 4294967295), (44 << 32) | 18, 0);
+            fr_text_clip(s, pos, sz, rx + rw - 50, dy + 13, fr_fl_dev_sz(di), mut_c);
         }
         di = di + 1;
     }
-    let fy: Int = h - 52;
-    let hover: Int = if mx >= rx + 12 && mx < rx + rw - 12 && my >= fy && my < fy + 34 { 16 } else { 0 };
+    let fy: Int = h - 46;
+    let hover: Int = if mx >= rx + 10 && mx < rx + rw - 10 && my >= fy && my < fy + 32 { 16 } else { 0 };
     let var: Int = if lock { 0 } else { 1 };
-    let fy2: Int = ui_n_btn_var(ns, ((rx + 12) << 32) | (fy & 4294967295), ((rw - 24) << 32) | 34, var, hover);
+    let fy2: Int = ui_n_btn_var(s, ((rx + 10) << 32) | (fy & 4294967295), ((rw - 20) << 32) | 32, var, hover);
     let lbl: String = if lock { "Unlock to Flash" } else if prog > 0 { "Flashed 100%" } else { "Flash" };
-    fr_text_clip(s, pos, sz, rx + 26, fy2 + 13, lbl, if var == 1 { bg } else { mut_c });
+    fr_text_clip(s, pos, sz, rx + 24, fy2 + 12, lbl, if var == 1 { bg } else { mut_c });
 }
 
-pub fn fr_paint_flasher(s: FrSurf, st: Int, w: Int, h: Int) {
-    let ns: UiNSurf = UiNSurf { cw: s.cw, w: s.w, h: s.h, fmt: s.fmt };
-    let fg: Int = ui_n_pal(s.cw, 4);
-    let acc: Int = ui_n_pal(s.cw, 6);
+pub fn fr_paint_flasher(s: UiNSurf, st: Int, w: Int, h: Int) {
     let mx: Int = ooda_sys_rd64(s.cw, CW_HVR_X);
     let my: Int = ooda_sys_rd64(s.cw, CW_HVR_Y);
-    let _hb: Int = ui_n_headerbar(ns, 0, (w << 32) | 38, 92, 64);
-    fr_text_clip(s, 0, (w << 32) | 38, 16, 14, "Flasher", fg);
-    fr_text_clip(s, 0, (w << 32) | 38, w - 62, 14, "VERIFY", acc);
-    let lw: Int = (w - 32) / 2;
-    let rx: Int = 12 + lw + 8;
-    let rw: Int = w - 12 - rx;
-    let sh: Int = h - 58;
-    ui_n_card(ns, 12, 46, lw, sh, 8);
-    ui_n_card(ns, rx, 46, rw, sh, 8);
-    fr_paint_fl_left(s, ns, st, lw, sh, mx, my);
-    fr_paint_fl_right(s, ns, st, rx, rw, h, mx, my);
+    fr_header_draw(s, st, w, "Flasher", "VERIFY");
+    let lw: Int = (w - 24) / 2;
+    let rx: Int = 8 + lw + 8;
+    let rw: Int = w - 8 - rx;
+    let sh: Int = h - 36;
+    ui_n_card(s, 8, 28, lw, sh, 2);
+    ui_n_card(s, rx, 28, rw, sh, 2);
+    fr_paint_fl_left(s, st, lw, sh, mx, my);
+    fr_paint_fl_right(s, st, rx, rw, h, mx, my);
 }

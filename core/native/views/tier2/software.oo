@@ -1,11 +1,18 @@
 // # ooda-frame Native Software & Flathub Catalog View (Zero-Alloc VMO)
 //
-// Descriptor: OOCARD1 name=software role=15 layout=tile tagline=System & Flathub Package Browser
-// Setup: Pure --target x86_64-openooda --forbid-recursion; ooda-standard/core/app/ui/native/widgets.oo.
+// Logline: Flat Omarchy System & Flathub package browser with live search and filter chips.
+// Setup: Pure --target x86_64-openooda --forbid-recursion; ooda-standard/core/app/ui/native/{proto,surf,kit,widgets}.oo.
+// Beats:
+//   1. Renders slim 24px headerbar with Min/Max/Float-Tile/Close and search/filter bar.
+//   2. Renders package list rows with install/remove toggle and hover highlights.
 
+import "ooda-standard/core/app/ui/native/proto.oo";
+import "ooda-standard/core/app/ui/native/surf.oo";
+import "ooda-standard/core/app/ui/native/kit.oo";
 import "ooda-standard/core/app/ui/native/widgets.oo";
 import "core/native/proto.oo";
 import "core/native/text.oo";
+import "core/native/fx.oo";
 
 pub const ST_SW_FILT: Int = 2208;
 pub const ST_SW_SEL: Int = 2216;
@@ -44,7 +51,10 @@ fn fr_sw_match(st: Int, idx: Int) -> Bool {
             let mut b: Int = ooda_sys_rd8(st, ST_SW_QBUF + j);
             if a >= 65 && a <= 90 { a = a + 32; }
             if b >= 65 && b <= 90 { b = b + 32; }
-            if a != b { ok = false; break; }
+            if a != b {
+                ok = false;
+                break;
+            }
             j = j + 1;
         }
         if ok { return true; }
@@ -55,10 +65,10 @@ fn fr_sw_match(st: Int, idx: Int) -> Bool {
 
 pub fn fr_software_hit(st: Int, w: Int, h: Int, mx: Int, my: Int) -> Int {
     let pw: Int = 64;
-    let bar_r: Int = w - 20;
-    let iw: Int = bar_r - 20 - 3 * (pw + 6) - 8;
-    if my >= 54 && my < 86 {
-        if mx >= 20 && mx < 20 + iw { return 0; }
+    let bar_r: Int = w - 16;
+    let iw: Int = bar_r - 16 - 3 * (pw + 6) - 8;
+    if my >= 34 && my < 66 {
+        if mx >= 16 && mx < 16 + iw { return 0; }
         let mut fi: Int = 0;
         while fi < 3 {
             let fx: Int = bar_r - (3 - fi) * pw - (2 - fi) * 6;
@@ -70,37 +80,37 @@ pub fn fr_software_hit(st: Int, w: Int, h: Int, mx: Int, my: Int) -> Int {
     let mut i: Int = 0;
     while i < 6 {
         if fr_sw_match(st, i) {
-            let ry: Int = 112 + row * 36;
-            if mx >= 20 && mx < w - 20 && my >= ry && my < ry + 34 { return 10 + i; }
+            let ry: Int = 86 + row * 34;
+            if mx >= 16 && mx < w - 16 && my >= ry && my < ry + 32 { return 10 + i; }
             row = row + 1;
         }
         i = i + 1;
     }
-    let ay: Int = h - 48;
-    if mx >= w - 124 && mx < w - 20 && my >= ay && my < ay + 30 { return 20; }
+    let ay: Int = h - 44;
+    if mx >= w - 120 && mx < w - 16 && my >= ay && my < ay + 30 { return 20; }
     return 0 - 1;
 }
 
-fn fr_paint_sw_bar(s: FrSurf, ns: UiNSurf, st: Int, w: Int, mx: Int, my: Int) {
+fn fr_paint_sw_bar(s: UiNSurf, st: Int, w: Int, mx: Int, my: Int) {
     let bg: Int = ui_n_pal(s.cw, 0);
     let fg: Int = ui_n_pal(s.cw, 4);
     let mut_c: Int = ui_n_pal(s.cw, 5);
-    ui_n_card(ns, 12, 46, w - 24, 48, 8);
+    ui_n_card(s, 8, 28, w - 16, 44, 2);
     let pw: Int = 64;
-    let bar_r: Int = w - 20;
-    let iw: Int = bar_r - 20 - 3 * (pw + 6) - 8;
+    let bar_r: Int = w - 16;
+    let iw: Int = bar_r - 16 - 3 * (pw + 6) - 8;
     let foc: Bool = ooda_sys_rd64(st, ST_SW_QFOC) != 0;
     let qlen: Int = ooda_sys_rd64(st, ST_SW_QLEN);
-    let ihov: Bool = mx >= 20 && mx < 20 + iw && my >= 54 && my < 86;
-    let tx: Int = ui_n_input(ns, (20 << 32) | 54, (iw << 32) | 32, foc, ihov, qlen * 6);
-    let ipos: Int = (20 << 32) | 54;
+    let ihov: Bool = mx >= 16 && mx < 16 + iw && my >= 34 && my < 66;
+    let tx: Int = ui_n_input(s, (16 << 32) | 34, (iw << 32) | 32, foc, ihov, qlen * 6);
+    let ipos: Int = (16 << 32) | 34;
     let isz: Int = (iw << 32) | 32;
     if qlen == 0 {
-        fr_text_clip(s, ipos, isz, tx, 66, "Search packages...", mut_c);
+        fr_text_clip(s, ipos, isz, tx, 46, "Search packages...", mut_c);
     } else {
         let mut qi: Int = 0;
-        while qi < qlen && tx + qi * 6 < 20 + iw - 10 {
-            fr_glyph_clip(s, ipos, isz, tx + qi * 6, 66, ooda_sys_rd8(st, ST_SW_QBUF + qi), fg);
+        while qi < qlen && tx + qi * 6 < 16 + iw - 10 {
+            fr_glyph_clip(s, ipos, isz, tx + qi * 6, 46, ooda_sys_rd8(st, ST_SW_QBUF + qi), fg);
             qi = qi + 1;
         }
     }
@@ -108,39 +118,39 @@ fn fr_paint_sw_bar(s: FrSurf, ns: UiNSurf, st: Int, w: Int, mx: Int, my: Int) {
     let mut fi: Int = 0;
     while fi < 3 {
         let fx: Int = bar_r - (3 - fi) * pw - (2 - fi) * 6;
-        let hover: Int = if mx >= fx && mx < fx + pw && my >= 54 && my < 86 { 16 } else { 0 };
+        let hover: Int = if mx >= fx && mx < fx + pw && my >= 34 && my < 66 { 16 } else { 0 };
         let var: Int = if fi == filt { 1 } else { 0 };
-        let fy2: Int = ui_n_btn_var(ns, (fx << 32) | 54, (pw << 32) | 32, var, hover);
+        let fy2: Int = ui_n_btn_var(s, (fx << 32) | 34, (pw << 32) | 32, var, hover);
         let lbl: String = if fi == 0 { "All" } else if fi == 1 { "System" } else { "Flathub" };
-        fr_text_clip(s, (fx << 32) | 54, (pw << 32) | 32, fx + 10, fy2 + 12, lbl, if var == 1 { bg } else { fg });
+        fr_text_clip(s, (fx << 32) | 34, (pw << 32) | 32, fx + 10, fy2 + 12, lbl, if var == 1 { bg } else { fg });
         fi = fi + 1;
     }
 }
 
-fn fr_paint_sw_list(s: FrSurf, ns: UiNSurf, st: Int, w: Int, h: Int, mx: Int, my: Int) {
+fn fr_paint_sw_list(s: UiNSurf, st: Int, w: Int, h: Int, mx: Int, my: Int) {
     let bg: Int = ui_n_pal(s.cw, 0);
     let fg: Int = ui_n_pal(s.cw, 4);
     let mut_c: Int = ui_n_pal(s.cw, 5);
-    let lh: Int = h - 114;
-    ui_n_card(ns, 12, 102, w - 24, lh, 8);
-    let lpos: Int = (16 << 32) | 106;
-    let lsz: Int = ((w - 32) << 32) | (lh - 8);
+    let lh: Int = h - 88;
+    ui_n_card(s, 8, 78, w - 16, lh, 2);
+    let lpos: Int = (12 << 32) | 82;
+    let lsz: Int = ((w - 24) << 32) | (lh - 8);
     let sel: Int = ooda_sys_rd64(st, ST_SW_SEL) % 6;
     let mask: Int = ooda_sys_rd64(st, ST_SW_MASK);
     let mut row: Int = 0;
     let mut i: Int = 0;
     while i < 6 {
         if fr_sw_match(st, i) {
-            let ry: Int = 112 + row * 36;
-            if ry + 34 < h - 54 {
-                let hover: Bool = mx >= 20 && mx < w - 20 && my >= ry && my < ry + 34;
-                ui_n_list_row(ns, (20 << 32) | (ry & 4294967295), ((w - 40) << 32) | 34, row, hover, i == sel);
-                fr_text_clip(s, lpos, lsz, 30, ry + 13, fr_sw_pkg_name(i), fg);
+            let ry: Int = 86 + row * 34;
+            if ry + 32 < h - 50 {
+                let hover: Bool = mx >= 16 && mx < w - 16 && my >= ry && my < ry + 32;
+                ui_n_list_row(s, (16 << 32) | (ry & 4294967295), ((w - 32) << 32) | 32, row, hover, i == sel);
+                fr_text_clip(s, lpos, lsz, 24, ry + 12, fr_sw_pkg_name(i), fg);
                 let src_lbl: String = if fr_sw_pkg_src(i) == 1 { "System" } else { "Flathub" };
-                if w > 380 { fr_text_clip(s, lpos, lsz, w - 196, ry + 13, src_lbl, mut_c); }
+                if w > 380 { fr_text_clip(s, lpos, lsz, w - 192, ry + 12, src_lbl, mut_c); }
                 let inst: Bool = ((mask >> i) & 1) != 0;
-                ui_n_badge(ns, ((w - 116) << 32) | ((ry + 7) & 4294967295), (84 << 32) | 20, if inst { 3 } else { 1 });
-                fr_text_clip(s, lpos, lsz, w - 104, ry + 13, if inst { "INSTALLED" } else { "INSTALL" },
+                ui_n_badge(s, ((w - 112) << 32) | ((ry + 6) & 4294967295), (84 << 32) | 20, if inst { 3 } else { 1 });
+                fr_text_clip(s, lpos, lsz, w - 100, ry + 12, if inst { "INSTALLED" } else { "INSTALL" },
                     if inst { fg } else { bg });
             }
             row = row + 1;
@@ -148,26 +158,21 @@ fn fr_paint_sw_list(s: FrSurf, ns: UiNSurf, st: Int, w: Int, h: Int, mx: Int, my
         i = i + 1;
     }
     if row == 0 && lh > 60 {
-        ui_n_empty_state(ns, (24 << 32) | 112, ((w - 48) << 32) | (lh - 68), 32);
-        fr_text_clip(s, lpos, lsz, 36, 122, "No matching packages", mut_c);
+        ui_n_empty_state(s, (18 << 32) | 86, ((w - 36) << 32) | (lh - 60), 32);
+        fr_text_clip(s, lpos, lsz, 28, 96, "No matching packages", mut_c);
     }
-    let ay: Int = h - 48;
+    let ay: Int = h - 44;
     let sel_inst: Bool = ((mask >> sel) & 1) != 0;
-    fr_text_clip(s, lpos, lsz, 22, ay + 10, fr_sw_pkg_name(sel), mut_c);
-    let ahov: Int = if mx >= w - 124 && mx < w - 20 && my >= ay && my < ay + 30 { 16 } else { 0 };
-    let ay2: Int = ui_n_btn_var(ns, ((w - 124) << 32) | (ay & 4294967295), (104 << 32) | 30, 1, ahov);
-    fr_text_clip(s, lpos, lsz, w - 106, ay2 + 11, if sel_inst { "Remove" } else { "Install" }, bg);
+    fr_text_clip(s, lpos, lsz, 16, ay + 10, fr_sw_pkg_name(sel), mut_c);
+    let ahov: Int = if mx >= w - 120 && mx < w - 16 && my >= ay && my < ay + 30 { 16 } else { 0 };
+    let ay2: Int = ui_n_btn_var(s, ((w - 120) << 32) | (ay & 4294967295), (104 << 32) | 30, 1, ahov);
+    fr_text_clip(s, lpos, lsz, w - 102, ay2 + 11, if sel_inst { "Remove" } else { "Install" }, bg);
 }
 
-pub fn fr_paint_software(s: FrSurf, st: Int, w: Int, h: Int) {
-    let ns: UiNSurf = UiNSurf { cw: s.cw, w: s.w, h: s.h, fmt: s.fmt };
-    let fg: Int = ui_n_pal(s.cw, 4);
-    let acc: Int = ui_n_pal(s.cw, 6);
+pub fn fr_paint_software(s: UiNSurf, st: Int, w: Int, h: Int) {
     let mx: Int = ooda_sys_rd64(s.cw, CW_HVR_X);
     let my: Int = ooda_sys_rd64(s.cw, CW_HVR_Y);
-    let _hb: Int = ui_n_headerbar(ns, 0, (w << 32) | 38, 84, 72);
-    fr_text_clip(s, 0, (w << 32) | 38, 16, 14, "Software", fg);
-    fr_text_clip(s, 0, (w << 32) | 38, w - 70, 14, "CATALOG", acc);
-    fr_paint_sw_bar(s, ns, st, w, mx, my);
-    fr_paint_sw_list(s, ns, st, w, h, mx, my);
+    fr_header_draw(s, st, w, "Software", "CATALOG");
+    fr_paint_sw_bar(s, st, w, mx, my);
+    fr_paint_sw_list(s, st, w, h, mx, my);
 }

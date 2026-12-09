@@ -1,9 +1,13 @@
 // # ooda-frame Native Photos View (Zero-Alloc VMO)
 //
-// Descriptor: OOCARD1 name=photos role=1 layout=tile tagline=Procedural & QOI Stage Viewer
-// Setup: Pure --target x86_64-openooda --forbid-recursion; ooda-standard/core/app/ui/native/widgets.oo.
+// Logline: Flat Omarchy procedural & QOI stage viewer with zoom and palette-reactive controls.
+// Setup: Pure --target x86_64-openooda --forbid-recursion; ooda-standard/core/app/ui/native/{surf,kit}.oo.
+// Beats:
+//   1. Renders slim 24px headerbar with Min/Max/Float-Tile/Close and dense metadata/stage layout.
+//   2. Renders 4 hover-reactive navigation/zoom buttons using ui_n_btn_var.
 
-import "ooda-standard/core/app/ui/native/widgets.oo";
+import "ooda-standard/core/app/ui/native/surf.oo";
+import "ooda-standard/core/app/ui/native/kit.oo";
 import "core/native/proto.oo";
 import "core/native/text.oo";
 import "core/native/fx.oo";
@@ -47,8 +51,7 @@ fn fr_photos_btn_label(bi: Int) -> String {
     return "Zoom +";
 }
 
-fn fr_paint_photos_ctrls(s: FrSurf, st: Int, w: Int, h: Int) {
-    let ns: UiNSurf = UiNSurf { cw: s.cw, w: s.w, h: s.h, fmt: s.fmt };
+fn fr_paint_photos_ctrls(s: UiNSurf, st: Int, w: Int, h: Int) {
     let fg: Int = ui_n_pal(s.cw, 4);
     let bg: Int = ui_n_pal(s.cw, 0);
     let hov_bi: Int = ooda_sys_rd64(st, ST_HOVER_BI);
@@ -65,7 +68,7 @@ fn fr_paint_photos_ctrls(s: FrSurf, st: Int, w: Int, h: Int) {
         let var: Int = if bi == 1 { 1 } else { 0 };
         let hover: Int = if bi == hov_bi { 1 } else { 0 };
         let dep: Int = if bi == prs_bi && ttl > 0 { p_depth } else { 0 };
-        let by2: Int = ui_n_btn_var(ns, (bx << 32) | (by & 4294967295), (bw << 32) | (bh & 4294967295),
+        let by2: Int = ui_n_btn_var(s, (bx << 32) | (by & 4294967295), (bw << 32) | (bh & 4294967295),
             var, (hover << 4) | dep);
         let lbl: String = fr_photos_btn_label(bi);
         let tx: Int = bx + (bw - bytes_len(lbl) * 6) / 2;
@@ -75,17 +78,16 @@ fn fr_paint_photos_ctrls(s: FrSurf, st: Int, w: Int, h: Int) {
     }
 }
 
-fn fr_paint_photos_stage(s: FrSurf, st: Int, sx: Int, sy: Int, sw: Int, sh: Int) {
-    let ns: UiNSurf = UiNSurf { cw: s.cw, w: s.w, h: s.h, fmt: s.fmt };
-    ui_n_card(ns, sx, sy, sw, sh, 8);
+fn fr_paint_photos_stage(s: UiNSurf, st: Int, sx: Int, sy: Int, sw: Int, sh: Int) {
+    ui_n_card(s, sx, sy, sw, sh, 2);
     let idx: Int = ooda_sys_rd64(st, ST_IMG_IDX) % 3;
     let zoom: Int = ooda_sys_rd64(st, ST_ZOOM);
     let acc: Int = ui_n_pal(s.cw, 6);
     let card2: Int = ui_n_pal(s.cw, 2);
-    let rx: Int = sx + 10;
-    let ry: Int = sy + 10;
-    let rw: Int = sw - 20;
-    let rh: Int = sh - 20;
+    let rx: Int = sx + 8;
+    let ry: Int = sy + 8;
+    let rw: Int = sw - 16;
+    let rh: Int = sh - 16;
     let mut py: Int = 0;
     while py < rh {
         let mut px: Int = 0;
@@ -95,49 +97,46 @@ fn fr_paint_photos_stage(s: FrSurf, st: Int, sx: Int, sy: Int, sw: Int, sh: Int)
             let rgb: Int = if idx == 0 { ((u & 255) << 16) | (((255 - v) & 255) << 8) | 140 }
                 else if idx == 1 { if ((px / 14 + py / 14) % 2) == 0 { acc } else { card2 } }
                 else { (((u ^ v) & 255) << 16) | ((v & 255) << 8) | (u & 255) };
-            fr_fill_rect(s, rx + px, ry + py, 2, 2, rgb);
+            ui_n_fill_rect(s, rx + px, ry + py, 2, 2, rgb);
             px = px + 2;
         }
         py = py + 2;
     }
 }
 
-pub fn fr_paint_photos(s: FrSurf, st: Int, w: Int, h: Int) {
-    let ns: UiNSurf = UiNSurf { cw: s.cw, w: s.w, h: s.h, fmt: s.fmt };
+pub fn fr_paint_photos(s: UiNSurf, st: Int, w: Int, h: Int) {
     let fg: Int = ui_n_pal(s.cw, 4);
     let mut_c: Int = ui_n_pal(s.cw, 5);
     let acc: Int = ui_n_pal(s.cw, 6);
-    let _hb: Int = ui_n_headerbar(ns, 0, (w << 32) | 36, 60, 64);
-    fr_text_clip(s, 0, (w << 32) | 36, 16, 14, "Photos", fg);
-    fr_text_clip(s, 0, (w << 32) | 36, w - 66, 14, "RGBA32", acc);
+    fr_header_draw(s, st, w, "Photos", "RGBA32");
     let idx: Int = ooda_sys_rd64(st, ST_IMG_IDX) % 3;
     let zoom: Int = ooda_sys_rd64(st, ST_ZOOM);
     let nm: String = if idx == 0 { "Sunset Gradient" } else if idx == 1 { "Neon Lattice" } else { "OODA Prism" };
-    let top: Int = 44;
+    let top: Int = 30;
     let narrow: Bool = w <= 480;
     if narrow {
-        let cw_card: Int = w - 24;
-        fr_paint_photos_stage(s, st, 12, top, cw_card, h - top - 104);
-        ui_n_card(ns, 12, h - 92, cw_card, 80, 8);
-        let ppos: Int = (24 << 32) | ((h - 84) & 4294967295);
-        let psz: Int = ((cw_card - 20) << 32) | 24;
-        fr_text_clip(s, ppos, psz, 26, h - 80, nm, acc);
-        fr_text_clip(s, ppos, psz, w - 76, h - 80, "Zoom:", mut_c);
-        let _zx: Int = fr_draw_int(s, ppos, psz, w - 42, h - 80, zoom, fg);
+        let cw_card: Int = w - 16;
+        fr_paint_photos_stage(s, st, 8, top, cw_card, h - top - 94);
+        ui_n_card(s, 8, h - 86, cw_card, 78, 2);
+        let ppos: Int = (16 << 32) | ((h - 78) & 4294967295);
+        let psz: Int = ((cw_card - 16) << 32) | 24;
+        fr_text_clip(s, ppos, psz, 18, h - 74, nm, acc);
+        fr_text_clip(s, ppos, psz, w - 76, h - 74, "Zoom:", mut_c);
+        let _zx: Int = fr_draw_int(s, ppos, psz, w - 42, h - 74, zoom, fg);
     } else {
-        let lw: Int = (w - 24) * 32 / 100;
-        let rx: Int = 12 + lw + 10;
-        let rw: Int = w - 12 - rx;
-        ui_n_card(ns, 12, top, lw, h - top - 12, 8);
-        let lpos: Int = (20 << 32) | (top + 8);
-        let lsz: Int = ((lw - 16) << 32) | (h - top - 110);
-        fr_text_clip(s, lpos, lsz, 24, top + 12, nm, acc);
-        fr_tab_bar_ind(s, 24, top + 24, lw - 24, 2, true);
-        fr_text_clip(s, lpos, lsz, 24, top + 38, "Format: RGBA32", fg);
-        fr_text_clip(s, lpos, lsz, 24, top + 54, "Scale : Fit", mut_c);
-        fr_text_clip(s, lpos, lsz, 24, top + 70, "Zoom  :", fg);
-        let _zx: Int = fr_draw_int(s, lpos, lsz, 72, top + 70, zoom, acc);
-        fr_paint_photos_stage(s, st, rx, top, rw, h - top - 12);
+        let lw: Int = (w - 16) * 32 / 100;
+        let rx: Int = 8 + lw + 8;
+        let rw: Int = w - 8 - rx;
+        ui_n_card(s, 8, top, lw, h - top - 8, 2);
+        let lpos: Int = (14 << 32) | (top + 6);
+        let lsz: Int = ((lw - 12) << 32) | (h - top - 102);
+        fr_text_clip(s, lpos, lsz, 18, top + 10, nm, acc);
+        ui_n_tab_bar_ind(s, 18, top + 22, lw - 20, 2, true);
+        fr_text_clip(s, lpos, lsz, 18, top + 34, "Format: RGBA32", fg);
+        fr_text_clip(s, lpos, lsz, 18, top + 50, "Scale : Fit", mut_c);
+        fr_text_clip(s, lpos, lsz, 18, top + 66, "Zoom  :", fg);
+        let _zx: Int = fr_draw_int(s, lpos, lsz, 66, top + 66, zoom, acc);
+        fr_paint_photos_stage(s, st, rx, top, rw, h - top - 8);
     }
     fr_paint_photos_ctrls(s, st, w, h);
 }

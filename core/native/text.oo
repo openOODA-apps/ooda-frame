@@ -1,30 +1,30 @@
 // # ooda-frame Native Clipped Text & Integer/Hex Helpers
 //
-// Logline: Draws 5x7 font_glyph_value text, integers, and hex values with packed clip rects.
-// Setup: Pure --target x86_64-openooda --forbid-recursion; zero heap allocations.
+// Logline: Draws 5x7 ui_n_glyph_bits text, 2x digits, integers, and hex values with packed clip rects.
+// Setup: Pure --target x86_64-openooda --forbid-recursion; uses ooda-standard/core/app/ui/native/font.oo.
 // Beats:
-//   1. Clipped 5x7 glyph blitter and ellipsis-truncating string renderer.
-//   2. Iterative decimal integer and 0x-prefixed hex formatters without string allocation.
+//   1. Clipped 5x7 glyph blitter and ellipsis-truncating string renderer over UiNSurf.
+//   2. Iterative decimal, 2x calculator display, and 0x-prefixed hex formatters without allocation.
 
-import "ooda-standard/core/app/ui/term/render/font.oo";
-import "core/native/proto.oo";
+import "ooda-standard/core/app/ui/native/font.oo";
+import "ooda-standard/core/app/ui/native/surf.oo";
 
-pub fn fr_glyph_clip(s: FrSurf, cpos: Int, csz: Int, x: Int, y: Int, ch: Int, rgb: Int) {
+pub fn fr_glyph_clip(s: UiNSurf, cpos: Int, csz: Int, x: Int, y: Int, ch: Int, rgb: Int) {
     let cx0: Int = cpos >> 32;
     let cy0: Int = cpos & 4294967295;
     let cx1: Int = cx0 + (csz >> 32);
     let cy1: Int = cy0 + (csz & 4294967295);
-    let g: Int = font_glyph_value(ch);
-    let pk: Int = fr_pack(s.fmt, rgb);
+    let g: Int = ui_n_glyph_bits(ch);
+    let pk: Int = ui_n_pack(s.fmt, rgb);
     let mut c: Int = 0;
     while c < 5 {
         let px: Int = x + c;
-        if px >= cx0 && px < cx1 {
+        if px >= cx0 && px < cx1 && px >= 0 && px < s.w {
             let mut r: Int = 0;
             while r < 7 {
                 let py: Int = y + r;
-                if py >= cy0 && py < cy1 && ((g >> (c * 8 + r)) & 1) != 0 {
-                    fr_put_raw(s, px, py, pk);
+                if py >= cy0 && py < cy1 && py >= 0 && py < s.h && ((g >> (c * 8 + r)) & 1) != 0 {
+                    let _w: Int = ooda_sys_wr32(s.cw, UI_CW_PIX + (py * s.w + px) * 4, pk);
                 }
                 r = r + 1;
             }
@@ -33,7 +33,7 @@ pub fn fr_glyph_clip(s: FrSurf, cpos: Int, csz: Int, x: Int, y: Int, ch: Int, rg
     }
 }
 
-pub fn fr_text_clip(s: FrSurf, cpos: Int, csz: Int, x: Int, y: Int, text: String, rgb: Int) {
+pub fn fr_text_clip(s: UiNSurf, cpos: Int, csz: Int, x: Int, y: Int, text: String, rgb: Int) {
     let cx0: Int = cpos >> 32;
     let cw: Int = csz >> 32;
     let max_ch: Int = (cx0 + cw - x) / 6;
@@ -54,7 +54,7 @@ pub fn fr_text_clip(s: FrSurf, cpos: Int, csz: Int, x: Int, y: Int, text: String
     }
 }
 
-pub fn fr_draw_int(s: FrSurf, cpos: Int, csz: Int, x: Int, y: Int, val: Int, rgb: Int) -> Int {
+pub fn fr_draw_int(s: UiNSurf, cpos: Int, csz: Int, x: Int, y: Int, val: Int, rgb: Int) -> Int {
     let mut xx: Int = x;
     let mut v: Int = val;
     if v < 0 {
@@ -76,7 +76,7 @@ pub fn fr_draw_int(s: FrSurf, cpos: Int, csz: Int, x: Int, y: Int, val: Int, rgb
     return xx;
 }
 
-pub fn fr_draw_hex(s: FrSurf, cpos: Int, csz: Int, x: Int, y: Int, val: Int, rgb: Int) {
+pub fn fr_draw_hex(s: UiNSurf, cpos: Int, csz: Int, x: Int, y: Int, val: Int, rgb: Int) {
     let mut v: Int = val;
     let mut xx: Int = x;
     if v < 0 {
@@ -98,4 +98,49 @@ pub fn fr_draw_hex(s: FrSurf, cpos: Int, csz: Int, x: Int, y: Int, val: Int, rgb
         }
         sh = sh - 4;
     }
+}
+
+pub fn fr_glyph_2x(s: UiNSurf, cpos: Int, csz: Int, x: Int, y: Int, ch: Int, rgb: Int) {
+    let cx0: Int = cpos >> 32;
+    let cy0: Int = cpos & 4294967295;
+    let cx1: Int = cx0 + (csz >> 32);
+    let cy1: Int = cy0 + (csz & 4294967295);
+    let g: Int = ui_n_glyph_bits(ch);
+    let mut c: Int = 0;
+    while c < 5 {
+        let mut r: Int = 0;
+        while r < 7 {
+            if ((g >> (c * 8 + r)) & 1) != 0 {
+                let px: Int = x + c * 2;
+                let py: Int = y + r * 2;
+                if px >= cx0 && px + 1 < cx1 && py >= cy0 && py + 1 < cy1 {
+                    ui_n_fill_rect(s, px, py, 2, 2, rgb);
+                }
+            }
+            r = r + 1;
+        }
+        c = c + 1;
+    }
+}
+
+pub fn fr_draw_int_2x(s: UiNSurf, cpos: Int, csz: Int, x: Int, y: Int, val: Int, rgb: Int) -> Int {
+    let mut xx: Int = x;
+    let mut v: Int = val;
+    if v < 0 {
+        fr_glyph_2x(s, cpos, csz, xx, y, 45, rgb);
+        xx = xx + 12;
+        v = 0 - v;
+    }
+    if v == 0 {
+        fr_glyph_2x(s, cpos, csz, xx, y, 48, rgb);
+        return xx + 12;
+    }
+    let mut div: Int = 1;
+    while v / div >= 10 { div = div * 10; }
+    while div > 0 {
+        fr_glyph_2x(s, cpos, csz, xx, y, 48 + ((v / div) % 10), rgb);
+        xx = xx + 12;
+        div = div / 10;
+    }
+    return xx;
 }

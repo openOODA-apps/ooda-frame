@@ -8,16 +8,17 @@
 //   3. Emit canonical OOCARD1 discovery card when --card is requested.
 
 pub fn frame_about_print(is_json: Bool) {
+    let sum: String = "Universal low-token AI-morphed native viewport with pinnable .oot apps, 2D/3D panes, and UI";
     if is_json {
-        println("{\"component\":\"ooda-frame\",\"version\":\"0.2.0\",\"organization\":\"openOODA-apps\"," +
-            "\"summary\":\"Universal low-token AI-morphed native viewport with pinnable .oot apps, 2D/3D panes, and GNOME HIG + TUI\"," +
+        println("{\"component\":\"ooda-frame\",\"version\":\"0.9.0\",\"organization\":\"openOODA-apps\"," +
+            "\"summary\":\"" + sum + "\"," +
             "\"subcommands\":\"run,render,morph,eval,conv,stats,pin,unpin,pins,about\"," +
             "\"capabilities\":\"FsRead,FsWrite,Fs,Process,Env,Ffi\"}");
         return;
     }
-    println("Binary       : ooda-frame (v0.2.0)");
+    println("Binary       : ooda-frame (v0.9.0)");
     println("Organization : openOODA-apps (https://github.com/openOODA-apps/ooda-frame)");
-    println("Summary      : Universal low-token AI-morphed native viewport with pinnable .oot apps, 2D/3D panes, and GNOME HIG + TUI");
+    println("Summary      : " + sum);
     println("Subcommands  : run,render,morph,eval,conv,stats,pin,unpin,pins,about");
     println("Capabilities : FsRead,FsWrite,Fs,Process,Env,Ffi");
 }
@@ -25,7 +26,7 @@ pub fn frame_about_print(is_json: Bool) {
 pub fn frame_about_card() {
     println("OOCARD1");
     println("name=ooda-frame");
-    println("tagline=Universal low-token AI-morphed native viewport with pinnable .oot apps, 2D/3D panes, and GNOME HIG + TUI");
+    println("tagline=Universal low-token AI-morphed native viewport with pinnable .oot apps, 2D/3D panes");
     println("intents=ui,frame,viewport,gui,tui,2d,3d,calc,clock,calendar,screenshot,viewer,morph,pin");
     println("verbs=run,render,morph,eval,conv,stats,pin,unpin,pins,about");
     println("caps=FsRead,FsWrite,Fs,Process,Env,Ffi");

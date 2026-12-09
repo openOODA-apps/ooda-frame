@@ -40,9 +40,9 @@ fn fd_parse_u32(s: String) -> Int {
     let mut acc: Int = 0;
     let mut i: Int = 0;
     while i < n {
-        let ch: String = char_at(t, i);
-        if ch < "0" || ch > "9" { return 0 - 1; }
-        acc = acc * 10 + (ord(ch) - 48);
+        let b: Int = byte_at(t, i);
+        if b < 48 || b > 57 { return 0 - 1; }
+        acc = acc * 10 + (b - 48);
         i = i + 1;
     }
     return acc;

@@ -1,11 +1,12 @@
 // # ooda-frame Native CW_* Framebuffer View Dispatcher (Zero-Alloc VMO)
 //
-// Logline: Dispatches CW_* framebuffer painting by role ID across modular views in core/native/views/.
+// Logline: Dispatches CW_* framebuffer painting by role ID across all 17 modular views in core/native/views/.
 // Setup: Pure --target x86_64-openooda --forbid-recursion; zero heap allocations.
 // Beats:
-//   1. Clears framebuffer surface using live Omarchy CW_PAL_BASE slot 0 (bg).
-//   2. Routes roles 0 (Calc), 1 (Photos), 5 (Notepad), 7 (Files), 8 (Telemetry), 14 (Settings), else Generic.
+//   1. Clears framebuffer surface using live Omarchy CW_PAL_BASE slot 0 (bg) via ui_n_fill_rect.
+//   2. Routes roles across tier1, tier2, tier3, and generic views over UiNSurf.
 
+import "ooda-standard/core/app/ui/native/surf.oo";
 import "core/native/proto.oo";
 import "core/native/views/calc.oo";
 import "core/native/views/photos.oo";
@@ -26,24 +27,24 @@ import "core/native/views/tier3/flasher.oo";
 import "core/native/views/tier3/studio.oo";
 
 pub fn fr_view_paint(st: Int, cw: Int, w: Int, h: Int, fmt: Int) {
-    let s: FrSurf = FrSurf { cw: cw, w: w, h: h, fmt: fmt };
-    fr_fill_rect(s, 0, 0, w, h, fr_pal(cw, 0));
+    let s: UiNSurf = UiNSurf { cw: cw, w: w, h: h, fmt: fmt };
+    ui_n_fill_rect(s, 0, 0, w, h, ui_n_pal(cw, 0));
     let role: Int = ooda_sys_rd64(st, ST_MODE);
-    if role == 0 { fr_paint_calc(s, st, w, h); return; }
-    if role == 1 { fr_paint_photos(s, st, w, h); return; }
-    if role == 3 { fr_paint_clock(s, st, w, h); return; }
-    if role == 4 { fr_paint_calendar(s, st, w, h); return; }
-    if role == 5 { fr_paint_notepad(s, st, w, h); return; }
-    if role == 7 { fr_paint_files(s, st, w, h); return; }
-    if role == 8 { fr_paint_telemetry(s, st, w, h); return; }
-    if role == 11 { fr_paint_screenshot(s, st, w, h); return; }
-    if role == 14 { fr_paint_settings(s, st, w, h); return; }
-    if role == 15 { fr_paint_software(s, st, w, h); return; }
-    if role == 16 { fr_paint_passwords(s, st, w, h); return; }
-    if role == 17 { fr_paint_chat(s, st, w, h); return; }
-    if role == 18 { fr_paint_remote(s, st, w, h); return; }
-    if role == 19 { fr_paint_camera(s, st, w, h); return; }
-    if role == 20 { fr_paint_flasher(s, st, w, h); return; }
-    if role == 21 { fr_paint_studio(s, st, w, h); return; }
-    fr_paint_generic(s, st, w, h, role);
+    if role == 0 { fr_paint_calc(s, st, w, h); }
+    else if role == 1 { fr_paint_photos(s, st, w, h); }
+    else if role == 3 { fr_paint_clock(s, st, w, h); }
+    else if role == 4 { fr_paint_calendar(s, st, w, h); }
+    else if role == 5 { fr_paint_notepad(s, st, w, h); }
+    else if role == 7 { fr_paint_files(s, st, w, h); }
+    else if role == 8 { fr_paint_telemetry(s, st, w, h); }
+    else if role == 11 { fr_paint_screenshot(s, st, w, h); }
+    else if role == 14 { fr_paint_settings(s, st, w, h); }
+    else if role == 15 { fr_paint_software(s, st, w, h); }
+    else if role == 16 { fr_paint_passwords(s, st, w, h); }
+    else if role == 17 { fr_paint_chat(s, st, w, h); }
+    else if role == 18 { fr_paint_remote(s, st, w, h); }
+    else if role == 19 { fr_paint_camera(s, st, w, h); }
+    else if role == 20 { fr_paint_flasher(s, st, w, h); }
+    else if role == 21 { fr_paint_studio(s, st, w, h); }
+    else { fr_paint_generic(s, st, w, h, role); }
 }

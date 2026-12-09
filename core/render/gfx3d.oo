@@ -63,17 +63,6 @@ pub fn oo3d_v3_dot(a: V3, b: V3) -> Int {
     return (a.x * b.x + a.y * b.y + a.z * b.z) / OO3D_Q16;
 }
 
-pub fn oo3d_cam_eye(c: Cam3D) -> V3 {
-    let sy: Int = oo3d_sin_q16(c.yaw);
-    let cy: Int = oo3d_sin_q16(c.yaw + 16384);
-    let sp: Int = oo3d_sin_q16(c.pitch);
-    let cp: Int = oo3d_sin_q16(c.pitch + 16384);
-    let dx: Int = ((cp * sy) / OO3D_Q16 * c.dist) / OO3D_Q16;
-    let dy: Int = (sp * c.dist) / OO3D_Q16;
-    let dz: Int = ((cp * cy) / OO3D_Q16 * c.dist) / OO3D_Q16;
-    return V3 { x: c.tx + dx, y: c.ty + dy, z: c.tz + dz };
-}
-
 pub fn oo3d_cam_project(c: Cam3D, p: V3) -> List[Int] {
     let sy: Int = oo3d_sin_q16(c.yaw);
     let cy: Int = oo3d_sin_q16(c.yaw + 16384);
@@ -82,8 +71,10 @@ pub fn oo3d_cam_project(c: Cam3D, p: V3) -> List[Int] {
     let f: V3 = V3 { x: 0 - (cp * sy) / OO3D_Q16, y: 0 - sp, z: 0 - (cp * cy) / OO3D_Q16 };
     let r: V3 = V3 { x: cy, y: 0, z: 0 - sy };
     let u: V3 = oo3d_v3_cross(r, f);
-    let eye: V3 = oo3d_cam_eye(c);
-    let d: V3 = V3 { x: p.x - eye.x, y: p.y - eye.y, z: p.z - eye.z };
+    let ex: Int = c.tx + ((cp * sy) / OO3D_Q16 * c.dist) / OO3D_Q16;
+    let ey: Int = c.ty + (sp * c.dist) / OO3D_Q16;
+    let ez: Int = c.tz + ((cp * cy) / OO3D_Q16 * c.dist) / OO3D_Q16;
+    let d: V3 = V3 { x: p.x - ex, y: p.y - ey, z: p.z - ez };
     let depth: Int = oo3d_v3_dot(d, f);
     if depth <= 0 { return [0, 0, 0, depth]; }
     let focal: Int = (c.h * c.fov) / 2;

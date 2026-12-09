@@ -1,254 +1,255 @@
 // # ooda-frame Native Settings View (Zero-Alloc VMO)
 //
-// Descriptor: OOCARD1 name=settings role=14 layout=tile tagline=Appearance, Locale, Motion & OOCARD1
-// Setup: Pure --target x86_64-openooda --forbid-recursion; ooda-standard/core/app/ui/native/widgets.oo.
+// Logline: Live 41-theme op 29 sub 12/13 2-column swatch grid, Time & Locale, Motion, and OOCARD1.
+// Setup: Pure --target x86_64-openooda --forbid-recursion; uses ooda-standard/core/app/ui/native/{abi,kit,widgets}.oo.
+// Beats:
+//   1. Queries kernel op 29 sub 12/13 via ui_n_op29_count/ui_n_op29_entry with ooda-theme preset metadata.
+//   2. Renders 2-column swatch grid with hover/focus highlight and cm_ap_poll apply support.
+//   3. Enforces slim 24px Omarchy headerbar, dense spacing, and zero 3-theme fallback.
 
+import "ooda-standard/core/app/ui/native/abi.oo";
+import "ooda-standard/core/app/ui/native/surf.oo";
+import "ooda-standard/core/app/ui/native/kit.oo";
 import "ooda-standard/core/app/ui/native/widgets.oo";
 import "core/native/proto.oo";
 import "core/native/text.oo";
+import "core/native/fx.oo";
 
 fn fr_set_tab_name(tab: Int) -> String {
-    if tab == 0 { return "Appearance"; }
-    if tab == 1 { return "Time & Locale"; }
-    if tab == 2 { return "Motion & Anim"; }
-    return "About & Cards";
+    return if tab == 0 { "Appearance" } else if tab == 1 { "Time & Locale" }
+        else if tab == 2 { "Motion & Anim" } else { "About & Cards" };
 }
 
 fn fr_set_tz_name(tz: Int) -> String {
-    if tz == 0 { return "UTC"; }
-    if tz == 1 { return "NYC"; }
-    if tz == 2 { return "LAX"; }
-    if tz == 3 { return "LON"; }
-    if tz == 4 { return "BER"; }
-    return "TYO";
+    return if tz == 0 { "UTC" } else if tz == 1 { "NYC" } else if tz == 2 { "LAX" }
+        else if tz == 3 { "LON" } else if tz == 4 { "BER" } else { "TYO" };
 }
 
 pub fn fr_settings_hit(st: Int, w: Int, h: Int, mx: Int, my: Int) -> Int {
-    let sb_w: Int = if w <= 480 { 112 } else { 156 };
+    let sb_w: Int = if w <= 480 { 108 } else { 144 };
     let mut ti: Int = 0;
     while ti < 4 {
-        let ry: Int = 56 + ti * 36;
-        if mx >= 18 && mx < 6 + sb_w && my >= ry && my < ry + 32 { return ti; }
+        let ry: Int = 32 + ti * 32;
+        if mx >= 10 && mx < 8 + sb_w && my >= ry && my < ry + 28 { return ti; }
         ti = ti + 1;
     }
-    let rx: Int = 12 + sb_w + 10;
-    let rw: Int = w - 12 - rx;
+    let rx: Int = 8 + sb_w + 8;
+    let rw: Int = w - 8 - rx;
     let tab: Int = ooda_sys_rd64(st, ST_SET_TAB) % 4;
     if tab == 0 {
-        let mut bi: Int = 0;
-        while bi < 8 {
-            let by: Int = 84 + bi * 31;
-            if mx >= rx + 16 && mx < rx + rw - 16 && my >= by && my < by + 28 { return 10 + bi; }
-            bi = bi + 1;
+        if mx >= rx + rw - 72 && mx < rx + rw - 8 && my >= 32 && my < 54 { return 18; }
+        let cw: Int = (rw - 24) / 2;
+        let mut i: Int = 0;
+        while i < 10 {
+            let cx: Int = rx + 8 + (i % 2) * (cw + 8);
+            let cy: Int = 62 + (i / 2) * 52;
+            if mx >= cx && mx < cx + cw && my >= cy && my < cy + 46 { return 100 + i; }
+            i = i + 1;
         }
-        if mx >= rx + 16 && mx < rx + 92 && my >= 338 && my < 366 { return 18; }
-        if mx >= rx + rw - 92 && mx < rx + rw - 16 && my >= 338 && my < 366 { return 19; }
+        if mx >= rx + 8 && mx < rx + 84 && my >= 328 && my < 356 { return 20; }
+        if mx >= rx + rw - 84 && mx < rx + rw - 8 && my >= 328 && my < 356 { return 21; }
     } else if tab == 1 {
-        if mx >= rx + rw - 70 && mx < rx + rw - 20 && my >= 88 && my < 114 { return 20; }
-        let cw: Int = (rw - 48) / 3;
+        if mx >= rx + rw - 70 && mx < rx + rw - 20 && my >= 64 && my < 90 { return 22; }
+        let cw: Int = (rw - 40) / 3;
         let mut zi: Int = 0;
         while zi < 6 {
-            let zx: Int = rx + 16 + (zi % 3) * (cw + 8);
-            let zy: Int = 136 + (zi / 3) * 44;
+            let zx: Int = rx + 12 + (zi % 3) * (cw + 8);
+            let zy: Int = 112 + (zi / 3) * 42;
             if mx >= zx && mx < zx + cw && my >= zy && my < zy + 34 { return 30 + zi; }
             zi = zi + 1;
         }
     } else if tab == 2 {
         let mut mi: Int = 0;
         while mi < 3 {
-            let my2: Int = 98 + mi * 46;
-            if mx >= rx + 16 && mx < rx + rw - 16 && my >= my2 && my < my2 + 36 { return 40 + mi; }
+            let my2: Int = 72 + mi * 42;
+            if mx >= rx + 12 && mx < rx + rw - 12 && my >= my2 && my < my2 + 34 { return 40 + mi; }
             mi = mi + 1;
         }
     } else {
         let mut ci: Int = 0;
         while ci < 4 {
-            let cy: Int = 88 + ci * 34;
-            if cy + 32 < h - 16 && mx >= rx + 12 && mx < rx + rw - 12 && my >= cy && my < cy + 32 { return 50 + ci; }
+            let cy: Int = 68 + ci * 32;
+            if cy + 30 < h - 8 && mx >= rx + 8 && mx < rx + rw - 8 && my >= cy && my < cy + 30 { return 50 + ci; }
             ci = ci + 1;
         }
     }
     return 0 - 1;
 }
 
-fn fr_paint_set_appear(s: FrSurf, ns: UiNSurf, st: Int, rx: Int, rw: Int, mx: Int, my: Int) {
-    let bg: Int = ui_n_pal(s.cw, 0);
+fn fr_paint_set_swatch(s: UiNSurf, st: Int, pk: Int, idx: Int, pos: Int, sz: Int, act: Int, mpos: Int) {
+    let x: Int = pos >> 32;
+    let y: Int = pos & 4294967295;
+    let cw: Int = sz >> 32;
+    let ch: Int = sz & 4294967295;
+    let mx: Int = mpos >> 32;
+    let my: Int = mpos & 4294967295;
+    let sel: Int = ooda_sys_rd64(st, ST_SET_THEME);
+    let hov: Int = if mx >= x && mx < x + cw && my >= y && my < y + ch { 16 } else { 0 };
+    let is_act: Bool = idx == act;
+    let is_sel: Bool = idx == sel;
+    let _b: Int = ui_n_btn_var(s, pos, sz, if is_act { 1 } else { 0 }, hov);
+    if is_sel && !is_act { ui_n_rrect_border(s, x + 1, y + 1, cw - 2, ch - 2, 1, ui_n_pal(s.cw, 6)); }
+    let tcol: Int = if is_act { ui_n_pal(s.cw, 0) } else { ui_n_pal(s.cw, 4) };
     let brd: Int = ui_n_pal(s.cw, 3);
+    if ui_n_op29_entry(pk, idx) >= 0 {
+        let mut k: Int = 0;
+        let mut c0: Int = ooda_sys_rd8(pk, 32);
+        while k < 20 && c0 != 0 && x + 8 + k * 6 < x + cw - 8 {
+            fr_glyph_clip(s, pos, sz, x + 8 + k * 6, y + 8, c0, tcol);
+            k = k + 1;
+            c0 = ooda_sys_rd8(pk, 32 + k);
+        }
+        let mut si: Int = 0;
+        while si < 4 {
+            let sx: Int = x + 8 + si * 16;
+            ui_n_fill_rect(s, sx, y + 24, 12, 12, ooda_sys_rd64(pk, si * 8) & 16777215);
+            fr_draw_border_1px(s, sx, y + 24, 12, 12, brd);
+            si = si + 1;
+        }
+    }
+    if is_act && cw > 110 {
+        ui_n_badge(s, ((x + cw - 42) << 32) | ((y + 22) & 4294967295), (34 << 32) | 16, 3);
+        fr_text_clip(s, pos, sz, x + cw - 36, y + 26, "ACT", ui_n_pal(s.cw, 4));
+    }
+}
+
+fn fr_paint_set_appear(s: UiNSurf, st: Int, rx: Int, rw: Int, mx: Int, my: Int) {
     let fg: Int = ui_n_pal(s.cw, 4);
     let mut_c: Int = ui_n_pal(s.cw, 5);
     let acc: Int = ui_n_pal(s.cw, 6);
-    let rpos: Int = ((rx + 12) << 32) | 50;
-    let rsz: Int = ((rw - 24) << 32) | 330;
+    let rpos: Int = ((rx + 8) << 32) | 30;
+    let rsz: Int = ((rw - 16) << 32) | 332;
     let scr: Int = st + ST_SET_SCR;
-    let live: Bool = ooda_sys_qos_em_ctl(3, 29, 12, scr) >= 0;
-    let raw_cnt: Int = if live { ooda_sys_rd64(scr, 8) } else { 3 };
-    let cnt: Int = if raw_cnt > 0 { raw_cnt } else { 3 };
-    let act: Int = if live { ooda_sys_rd64(scr, 0) } else { ooda_sys_rd64(st, ST_SET_THEME) % 3 };
-    let pages: Int = (cnt + 7) / 8;
+    let cnt: Int = ui_n_op29_count(scr);
+    let dark: Bool = ooda_sys_rd64(st, ST_SET_DARK) != 0;
+    let d_hov: Int = if mx >= rx + rw - 72 && mx < rx + rw - 8 && my >= 32 && my < 54 { 16 } else { 0 };
+    let _db: Int = ui_n_btn_var(s, ((rx + rw - 72) << 32) | 32, (64 << 32) | 22, if dark { 1 } else { 0 }, d_hov);
+    fr_text_clip(s, rpos, rsz, rx + rw - 60, 39, if dark { "DARK" } else { "LIGHT" },
+        if dark { ui_n_pal(s.cw, 0) } else { fg });
+    fr_text_clip(s, rpos, rsz, rx + 8, 34, "ooda-theme Catalog", acc);
+    if cnt <= 0 {
+        fr_text_clip(s, rpos, rsz, rx + 8, 46, "ooda-theme op 29 sub 12/13 offline", mut_c);
+        ui_n_empty_state(s, ((rx + 8) << 32) | 64, ((rw - 16) << 32) | 220, 36);
+        return;
+    }
+    let act: Int = ooda_sys_rd64(scr, 0);
+    let x_cnt: Int = fr_draw_int(s, rpos, rsz, rx + 8, 46, cnt, fg);
+    fr_text_clip(s, rpos, rsz, x_cnt + 6, 46, "presets (op 29)", mut_c);
+    let pages: Int = (cnt + 9) / 10;
     let mut pg: Int = ooda_sys_rd64(st, ST_SET_PAGE);
     if pg < 0 { pg = 0; }
     if pg >= pages { pg = pages - 1; }
-    let start: Int = pg * 8;
-    let mut rows: Int = cnt - start;
-    if rows > 8 { rows = 8; }
-    fr_text_clip(s, rpos, rsz, rx + 16, 54, "ooda-theme Catalog", acc);
-    fr_text_clip(s, rpos, rsz, rx + 16, 68,
-        if live { "Live kernel theme registry" } else { "Fallback presets (host mode)" }, mut_c);
+    let start: Int = pg * 10;
+    let mut items: Int = cnt - start;
+    if items > 10 { items = 10; }
+    let cw: Int = (rw - 24) / 2;
+    let mpos: Int = (mx << 32) | (my & 4294967295);
     let mut i: Int = 0;
-    while i < rows {
-        let idx: Int = start + i;
-        let by: Int = 84 + i * 31;
-        let hover: Int = if mx >= rx + 16 && mx < rx + rw - 16 && my >= by && my < by + 28 { 16 } else { 0 };
-        let is_act: Bool = idx == act;
-        let by2: Int = ui_n_btn_var(ns, ((rx + 16) << 32) | (by & 4294967295),
-            ((rw - 32) << 32) | 28, if is_act { 1 } else { 0 }, hover);
-        let tcol: Int = if is_act { bg } else { fg };
-        if live {
-            let pk: Int = scr + 64;
-            let _wp: Int = ooda_sys_wr64(pk, 0, idx);
-            if ooda_sys_qos_em_ctl(3, 29, 13, pk) >= 0 {
-                let mut k: Int = 0;
-                let mut ch: Int = ooda_sys_rd8(pk, 32);
-                while k < 24 && ch != 0 && rx + 26 + k * 6 < rx + rw - 148 {
-                    fr_glyph_clip(s, rpos, rsz, rx + 26 + k * 6, by2 + 10, ch, tcol);
-                    k = k + 1;
-                    ch = ooda_sys_rd8(pk, 32 + k);
-                }
-                let mut si: Int = 0;
-                while si < 4 {
-                    let sx: Int = rx + rw - 140 + si * 14;
-                    fr_fill_rect(s, sx, by2 + 8, 12, 12, ooda_sys_rd64(pk, si * 8) & 16777215);
-                    fr_draw_border(s, sx, by2 + 8, 12, 12, brd);
-                    si = si + 1;
-                }
-            }
-        } else {
-            let nm: String = if idx == 0 { "ooda-dark" } else if idx == 1 { "1982" } else { "ooda-light" };
-            fr_text_clip(s, rpos, rsz, rx + 26, by2 + 10, nm, tcol);
-        }
-        if is_act {
-            ui_n_badge(ns, ((rx + rw - 78) << 32) | ((by2 + 5) & 4294967295), (54 << 32) | 18, 3);
-            fr_text_clip(s, rpos, rsz, rx + rw - 69, by2 + 10, "ACTIVE", fg);
-        }
+    while i < items {
+        let cx: Int = rx + 8 + (i % 2) * (cw + 8);
+        let cy: Int = 62 + (i / 2) * 52;
+        fr_paint_set_swatch(s, st, scr + 64, start + i, (cx << 32) | (cy & 4294967295), (cw << 32) | 46, act, mpos);
         i = i + 1;
     }
-    let p_hov: Int = if mx >= rx + 16 && mx < rx + 92 && my >= 338 && my < 366 { 16 } else { 0 };
-    let py_p: Int = ui_n_btn_var(ns, ((rx + 16) << 32) | 338, (76 << 32) | 28, 0, p_hov);
-    fr_text_clip(s, rpos, rsz, rx + 34, py_p + 10, "< Prev", if pg > 0 { fg } else { mut_c });
-    let cx: Int = rx + rw / 2 - 28;
-    fr_text_clip(s, rpos, rsz, cx, 348, "Page ", mut_c);
-    let x2: Int = fr_draw_int(s, rpos, rsz, cx + 30, 348, pg + 1, fg);
-    fr_glyph_clip(s, rpos, rsz, x2, 348, 47, mut_c);
-    let _x3: Int = fr_draw_int(s, rpos, rsz, x2 + 6, 348, pages, fg);
-    let n_hov: Int = if mx >= rx + rw - 92 && mx < rx + rw - 16 && my >= 338 && my < 366 { 16 } else { 0 };
-    let py_n: Int = ui_n_btn_var(ns, ((rx + rw - 92) << 32) | 338, (76 << 32) | 28, 0, n_hov);
-    fr_text_clip(s, rpos, rsz, rx + rw - 72, py_n + 10, "Next >", if pg + 1 < pages { fg } else { mut_c });
+    let p_hov: Int = if mx >= rx + 8 && mx < rx + 84 && my >= 328 && my < 356 { 16 } else { 0 };
+    let py_p: Int = ui_n_btn_var(s, ((rx + 8) << 32) | 328, (76 << 32) | 28, 0, p_hov);
+    fr_text_clip(s, rpos, rsz, rx + 26, py_p + 10, "< Prev", if pg > 0 { fg } else { mut_c });
+    let cx2: Int = rx + rw / 2 - 28;
+    fr_text_clip(s, rpos, rsz, cx2, 338, "Page ", mut_c);
+    let x2: Int = fr_draw_int(s, rpos, rsz, cx2 + 30, 338, pg + 1, fg);
+    fr_glyph_clip(s, rpos, rsz, x2, 338, 47, mut_c);
+    let _x3: Int = fr_draw_int(s, rpos, rsz, x2 + 6, 338, pages, fg);
+    let n_hov: Int = if mx >= rx + rw - 84 && mx < rx + rw - 8 && my >= 328 && my < 356 { 16 } else { 0 };
+    let py_n: Int = ui_n_btn_var(s, ((rx + rw - 84) << 32) | 328, (76 << 32) | 28, 0, n_hov);
+    fr_text_clip(s, rpos, rsz, rx + rw - 64, py_n + 10, "Next >", if pg + 1 < pages { fg } else { mut_c });
 }
 
-fn fr_paint_set_locale(s: FrSurf, ns: UiNSurf, st: Int, rx: Int, rw: Int, mx: Int, my: Int) {
+fn fr_paint_set_locale(s: UiNSurf, st: Int, rx: Int, rw: Int, mx: Int, my: Int) {
     let bg: Int = ui_n_pal(s.cw, 0);
     let fg: Int = ui_n_pal(s.cw, 4);
     let mut_c: Int = ui_n_pal(s.cw, 5);
     let acc: Int = ui_n_pal(s.cw, 6);
-    let rpos: Int = ((rx + 12) << 32) | 56;
-    let rsz: Int = ((rw - 24) << 32) | 280;
+    let rpos: Int = ((rx + 8) << 32) | 32;
+    let rsz: Int = ((rw - 16) << 32) | 280;
     let auto_on: Bool = ooda_sys_rd64(st, ST_SET_AUTO_TZ) != 0;
     let tz: Int = ooda_sys_rd64(st, ST_SET_TZ) % 6;
-    fr_text_clip(s, rpos, rsz, rx + 16, 60, "Time & Locale", acc);
-    fr_text_clip(s, rpos, rsz, rx + 16, 96, "Auto Detect Timezone", fg);
-    let sw_hov: Bool = mx >= rx + rw - 70 && mx < rx + rw - 20 && my >= 88 && my < 114;
-    ui_n_switch(ns, ((rx + rw - 66) << 32) | 88, (48 << 32) | 26, auto_on, sw_hov);
-    fr_text_clip(s, rpos, rsz, rx + 16, 120, "Timezone Grid", mut_c);
-    let cw: Int = (rw - 48) / 3;
+    fr_text_clip(s, rpos, rsz, rx + 12, 36, "Time & Locale", acc);
+    fr_text_clip(s, rpos, rsz, rx + 12, 72, "Auto Detect Timezone", fg);
+    let sw_hov: Bool = mx >= rx + rw - 70 && mx < rx + rw - 20 && my >= 64 && my < 90;
+    ui_n_switch(s, ((rx + rw - 66) << 32) | 64, (48 << 32) | 26, auto_on, sw_hov);
+    fr_text_clip(s, rpos, rsz, rx + 12, 96, "Zone Preset", mut_c);
+    let cw: Int = (rw - 40) / 3;
     let mut zi: Int = 0;
-    while zi < 6 && cw > 24 {
-        let zx: Int = rx + 16 + (zi % 3) * (cw + 8);
-        let zy: Int = 136 + (zi / 3) * 44;
-        let hover: Int = if mx >= zx && mx < zx + cw && my >= zy && my < zy + 34 { 16 } else { 0 };
-        let var: Int = if zi == tz { 1 } else { 0 };
-        let zy2: Int = ui_n_btn_var(ns, (zx << 32) | (zy & 4294967295), (cw << 32) | 34, var, hover);
-        fr_text_clip(s, rpos, rsz, zx + (cw - 18) / 2, zy2 + 13, fr_set_tz_name(zi), if var == 1 { bg } else { fg });
+    while zi < 6 {
+        let zx: Int = rx + 12 + (zi % 3) * (cw + 8);
+        let zy: Int = 112 + (zi / 3) * 42;
+        let hov: Int = if mx >= zx && mx < zx + cw && my >= zy && my < zy + 34 { 16 } else { 0 };
+        let zact: Bool = zi == tz;
+        let zby: Int = ui_n_btn_var(s, (zx << 32) | (zy & 4294967295), (cw << 32) | 34, if zact { 1 } else { 0 }, hov);
+        fr_text_clip(s, rpos, rsz, zx + 12, zby + 13, fr_set_tz_name(zi), if zact { bg } else { fg });
         zi = zi + 1;
     }
 }
 
-fn fr_paint_set_motion(s: FrSurf, ns: UiNSurf, st: Int, rx: Int, rw: Int, mx: Int, my: Int) {
+fn fr_paint_set_motion(s: UiNSurf, st: Int, rx: Int, rw: Int, mx: Int, my: Int) {
     let bg: Int = ui_n_pal(s.cw, 0);
     let fg: Int = ui_n_pal(s.cw, 4);
     let mut_c: Int = ui_n_pal(s.cw, 5);
     let acc: Int = ui_n_pal(s.cw, 6);
-    let rpos: Int = ((rx + 12) << 32) | 56;
-    let rsz: Int = ((rw - 24) << 32) | 260;
+    let rpos: Int = ((rx + 8) << 32) | 32;
+    let rsz: Int = ((rw - 16) << 32) | 280;
     let mot: Int = ooda_sys_rd64(st, ST_SET_MOTION) % 3;
-    fr_text_clip(s, rpos, rsz, rx + 16, 60, "Motion & Animations", acc);
-    fr_text_clip(s, rpos, rsz, rx + 16, 76, "/config/motion.cfg", mut_c);
+    fr_text_clip(s, rpos, rsz, rx + 12, 36, "Motion & Animation", acc);
+    fr_text_clip(s, rpos, rsz, rx + 12, 52, "Compositor transition profile", mut_c);
     let mut mi: Int = 0;
     while mi < 3 {
-        let by: Int = 98 + mi * 46;
-        let hover: Int = if mx >= rx + 16 && mx < rx + rw - 16 && my >= by && my < by + 36 { 16 } else { 0 };
-        let var: Int = if mi == mot { 1 } else { 0 };
-        let by2: Int = ui_n_btn_var(ns, ((rx + 16) << 32) | (by & 4294967295), ((rw - 32) << 32) | 36, var, hover);
-        let nm: String = if mi == 0 { "Full (60Hz Eased)" } else if mi == 1 { "Reduced (Fast)" } else { "Off (Instant)" };
-        fr_text_clip(s, rpos, rsz, rx + 28, by2 + 14, nm, if var == 1 { bg } else { fg });
+        let my2: Int = 72 + mi * 42;
+        let hov: Int = if mx >= rx + 12 && mx < rx + rw - 12 && my >= my2 && my < my2 + 34 { 16 } else { 0 };
+        let mact: Bool = mi == mot;
+        let mby: Int = ui_n_btn_var(s, ((rx + 12) << 32) | (my2 & 4294967295), ((rw - 24) << 32) | 34,
+            if mact { 1 } else { 0 }, hov);
+        let ml: String = if mi == 0 { "Full 60fps" } else if mi == 1 { "Reduced" } else { "Instant" };
+        fr_text_clip(s, rpos, rsz, rx + 24, mby + 13, ml, if mact { bg } else { fg });
         mi = mi + 1;
     }
 }
 
-fn fr_paint_set_cards(s: FrSurf, ns: UiNSurf, st: Int, rx: Int, rw: Int, h: Int, mx: Int, my: Int) {
-    let fg: Int = ui_n_pal(s.cw, 4);
-    let mut_c: Int = ui_n_pal(s.cw, 5);
-    let acc: Int = ui_n_pal(s.cw, 6);
-    let rpos: Int = ((rx + 12) << 32) | 56;
-    let rsz: Int = ((rw - 24) << 32) | (h - 72);
-    let sel: Int = ooda_sys_rd64(st, ST_SET_CARD) % 4;
-    fr_text_clip(s, rpos, rsz, rx + 16, 60, "About & OOCARD1 Cards", acc);
-    let mut ci: Int = 0;
-    while ci < 4 {
-        let cy: Int = 88 + ci * 34;
-        if cy + 32 < h - 18 {
-            let hover: Bool = mx >= rx + 12 && mx < rx + rw - 12 && my >= cy && my < cy + 32;
-            ui_n_list_row(ns, ((rx + 12) << 32) | (cy & 4294967295), ((rw - 24) << 32) | 32, ci, hover, ci == sel);
-            let nm: String = if ci == 0 { "ooda-frame v0.6.0" } else if ci == 1 { "ooda-standard v2.34.0" }
-                else if ci == 2 { "ooda-compositor" } else { "ooda-kernel x86_64" };
-            fr_text_clip(s, rpos, rsz, rx + 22, cy + 12, nm, fg);
-            ui_n_badge(ns, ((rx + rw - 82) << 32) | ((cy + 7) & 4294967295), (60 << 32) | 18, 3);
-            fr_text_clip(s, rpos, rsz, rx + rw - 74, cy + 12, "OOCARD1", fg);
-        }
-        ci = ci + 1;
-    }
-    if h > 270 {
-        fr_text_clip(s, rpos, rsz, rx + 16, 232, "Signed: OOCARD1 / Zero-Alloc Native", mut_c);
-    }
-}
-
-pub fn fr_paint_settings(s: FrSurf, st: Int, w: Int, h: Int) {
-    let ns: UiNSurf = UiNSurf { cw: s.cw, w: s.w, h: s.h, fmt: s.fmt };
-    let fg: Int = ui_n_pal(s.cw, 4);
-    let mut_c: Int = ui_n_pal(s.cw, 5);
-    let acc: Int = ui_n_pal(s.cw, 6);
+pub fn fr_paint_settings(s: UiNSurf, st: Int, w: Int, h: Int) {
+    let sb_w: Int = if w <= 480 { 108 } else { 144 };
+    let rx: Int = 8 + sb_w + 8;
+    let rw: Int = w - 8 - rx;
+    let tab: Int = ooda_sys_rd64(st, ST_SET_TAB) % 4;
     let mx: Int = ooda_sys_rd64(s.cw, CW_HVR_X);
     let my: Int = ooda_sys_rd64(s.cw, CW_HVR_Y);
-    let tab: Int = ooda_sys_rd64(st, ST_SET_TAB) % 4;
-    let _hb: Int = ui_n_headerbar(ns, 0, (w << 32) | 38, 84, 68);
-    fr_text_clip(s, 0, (w << 32) | 38, 16, 14, "Settings", fg);
-    fr_text_clip(s, 0, (w << 32) | 38, w - 64, 14, "LIVE", acc);
-    let sb_w: Int = if w <= 480 { 112 } else { 156 };
-    let rx: Int = 12 + sb_w + 10;
-    let rw: Int = w - 12 - rx;
-    let sh: Int = h - 58;
-    ui_n_card(ns, 12, 46, sb_w, sh, 8);
+    fr_header_draw(s, st, w, "Settings", "ooda-theme");
+    ui_n_card(s, 8, 28, sb_w, h - 36, 2);
     let mut ti: Int = 0;
     while ti < 4 {
-        let ry: Int = 56 + ti * 36;
-        let hover: Bool = mx >= 18 && mx < 6 + sb_w && my >= ry && my < ry + 32;
-        let tx: Int = ui_n_sidebar_row(ns, (18 << 32) | (ry & 4294967295), ((sb_w - 12) << 32) | 32, ti == tab, hover);
-        fr_text_clip(s, (16 << 32) | 50, ((sb_w - 8) << 32) | (sh - 8), tx, ry + 12,
-            fr_set_tab_name(ti), if ti == tab { fg } else { mut_c });
+        let ry: Int = 32 + ti * 32;
+        let hov: Bool = mx >= 10 && mx < 8 + sb_w && my >= ry && my < ry + 28;
+        let tx: Int = ui_n_sidebar_row(s, (10 << 32) | (ry & 4294967295), ((sb_w - 4) << 32) | 28, ti == tab, hov);
+        fr_text_clip(s, (10 << 32) | (ry & 4294967295), ((sb_w - 4) << 32) | 28, tx, ry + 10,
+            fr_set_tab_name(ti), if ti == tab { ui_n_pal(s.cw, 6) } else { ui_n_pal(s.cw, 4) });
         ti = ti + 1;
     }
-    ui_n_card(ns, rx, 46, rw, sh, 8);
-    if tab == 0 { fr_paint_set_appear(s, ns, st, rx, rw, mx, my); }
-    else if tab == 1 { fr_paint_set_locale(s, ns, st, rx, rw, mx, my); }
-    else if tab == 2 { fr_paint_set_motion(s, ns, st, rx, rw, mx, my); }
-    else { fr_paint_set_cards(s, ns, st, rx, rw, h, mx, my); }
+    ui_n_card(s, rx, 28, rw, h - 36, 2);
+    if tab == 0 { fr_paint_set_appear(s, st, rx, rw, mx, my); }
+    else if tab == 1 { fr_paint_set_locale(s, st, rx, rw, mx, my); }
+    else if tab == 2 { fr_paint_set_motion(s, st, rx, rw, mx, my); }
+    else {
+        let rpos: Int = ((rx + 8) << 32) | 32;
+        let rsz: Int = ((rw - 16) << 32) | (h - 48);
+        let sel: Int = ooda_sys_rd64(st, ST_SET_CARD) % 4;
+        fr_text_clip(s, rpos, rsz, rx + 12, 36, "OOCARD1 Discovery", ui_n_pal(s.cw, 6));
+        let mut ci: Int = 0;
+        while ci < 4 {
+            let cy: Int = 68 + ci * 32;
+            let hov: Bool = mx >= rx + 8 && mx < rx + rw - 8 && my >= cy && my < cy + 30;
+            ui_n_list_row(s, ((rx + 8) << 32) | (cy & 4294967295), ((rw - 16) << 32) | 30, ci, hov, ci == sel);
+            let lbl: String = if ci == 0 { "ooda-frame v0.9.0" } else if ci == 1 { "ooda-compositor" }
+                else if ci == 2 { "ooda-theme (41)" } else { "ooda-os kernel" };
+            fr_text_clip(s, rpos, rsz, rx + 18, cy + 11, lbl, ui_n_pal(s.cw, 4));
+            ci = ci + 1;
+        }
+    }
 }

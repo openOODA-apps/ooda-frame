@@ -1,54 +1,121 @@
-// # ooda-frame Native 3D Weighted Card & Button FX (Delegates to ooda-standard/core/app/ui/native/kit.oo)
+// # ooda-frame Native Omarchy Slim 24px Chrome & Smooth Hover FX
 //
-// Logline: Thin bridge delegating frame cards and tactile 3D buttons to the canonical Omarchy+GNOME UI kit.
-// Setup: Pure --target x86_64-openooda --forbid-recursion; zero heap allocations.
+// Logline: Shared 24px Omarchy headerbar (Min/Max/Float-Tile/Close), 1px flat borders, and smooth hover lerp.
+// Setup: Pure --target x86_64-openooda --forbid-recursion; uses ooda-standard/core/app/ui/native/{proto,surf,widgets,anim}.oo.
 // Beats:
-//   1. Wrap FrSurf -> UiNSurf so all frame widgets share ooda-standard's canonical kit.oo rendering.
-//   2. Expose fr_shade_rgb, fr_card_3d, fr_btn_3d, and fr_calc_hit_bi cleanly.
+//   1. fr_header_draw renders a slim 24px flat Omarchy titlebar with Min/Max/Float-Tile/Close controls.
+//   2. fr_header_hit and fr_header_act handle pointer hover and clicks on window chrome buttons.
+//   3. fr_hover_color and fr_calc_hit_bi provide smooth Q16 hover transitions and calculator hit-testing.
 
-import "core/native/proto.oo";
+import "ooda-standard/core/app/ui/native/proto.oo";
+import "ooda-standard/core/app/ui/native/surf.oo";
 import "ooda-standard/core/app/ui/native/kit.oo";
+import "ooda-standard/core/app/ui/native/widgets.oo";
+import "ooda-standard/core/app/ui/native/anim.oo";
+import "core/native/proto.oo";
+import "core/native/text.oo";
 
-fn fr_nsurf(s: FrSurf) -> UiNSurf {
-    return UiNSurf { cw: s.cw, w: s.w, h: s.h, fmt: s.fmt };
+pub fn fr_draw_border_1px(s: UiNSurf, x: Int, y: Int, rw: Int, rh: Int, rgb: Int) {
+    if rw <= 0 || rh <= 0 { return; }
+    ui_n_fill_rect(s, x, y, rw, 1, rgb);
+    if rh > 1 { ui_n_fill_rect(s, x, y + rh - 1, rw, 1, rgb); }
+    if rh > 2 {
+        ui_n_fill_rect(s, x, y + 1, 1, rh - 2, rgb);
+        if rw > 1 { ui_n_fill_rect(s, x + rw - 1, y + 1, 1, rh - 2, rgb); }
+    }
 }
 
-pub fn fr_shade_rgb(rgb: Int, delta: Int) -> Int {
-    return ui_n_shade(rgb, delta);
+pub fn fr_hover_color(base: Int, acc: Int, hover: Bool, q16: Int) -> Int {
+    if !hover { return base; }
+    let t: Int = if q16 > 0 { q16 } else { 32768 };
+    return ui_n_lerp_rgb(base, acc, t / 4);
 }
 
-pub fn fr_card_3d(s: FrSurf, x: Int, y: Int, rw: Int, rh: Int, rad: Int) {
-    ui_n_card(fr_nsurf(s), x, y, rw, rh, rad);
+pub fn fr_header_hit(w: Int, mx: Int, my: Int) -> Int {
+    if my < 2 || my >= 22 || w < 140 { return 0 - 1; }
+    let mut i: Int = 0;
+    while i < 4 {
+        let bx: Int = w - 100 + i * 24;
+        if mx >= bx && mx < bx + 20 { return i; }
+        i = i + 1;
+    }
+    return 0 - 1;
+}
+
+pub fn fr_header_act(st: Int, cw: Int, bi: Int) -> Int {
+    if bi == 0 {
+        let cur: Int = ooda_sys_rd64(st, ST_WIN_MODE);
+        let _w: Int = ooda_sys_wr64(st, ST_WIN_MODE, if cur == 1 { 0 } else { 1 });
+        return 1;
+    }
+    if bi == 1 {
+        let cur: Int = ooda_sys_rd64(st, ST_WIN_MODE);
+        let _w: Int = ooda_sys_wr64(st, ST_WIN_MODE, if cur == 2 { 0 } else { 2 });
+        return 1;
+    }
+    if bi == 2 {
+        let flt: Int = if ooda_sys_rd64(st, ST_WIN_FLOAT) == 0 { 1 } else { 0 };
+        let _w: Int = ooda_sys_wr64(st, ST_WIN_FLOAT, flt);
+        let _m: Int = ooda_sys_wr64(cw, CW_MODE_TGT, flt) | ooda_sys_wr64(cw, CW_MODE_REQ, 2 + flt);
+        return 1;
+    }
+    if bi == 3 {
+        let _al: Int = ooda_sys_wr64(cw, CW_ALIVE, 0);
+        return 1;
+    }
+    return 0;
+}
+
+pub fn fr_header_draw(s: UiNSurf, st: Int, w: Int, title: String, badge: String) {
+    let _hb: Int = ui_n_headerbar(s, 0, (w << 32) | 24, 0, 0);
+    let fg: Int = ui_n_pal(s.cw, 4);
+    let mut_c: Int = ui_n_pal(s.cw, 5);
+    let acc: Int = ui_n_pal(s.cw, 6);
+    let err_c: Int = ui_n_pal(s.cw, 10);
+    let card: Int = ui_n_pal(s.cw, 2);
+    let brd: Int = ui_n_pal(s.cw, 3);
+    let flt: Bool = ooda_sys_rd64(st, ST_WIN_FLOAT) != 0;
+    let mx: Int = ooda_sys_rd64(s.cw, CW_HVR_X);
+    let my: Int = ooda_sys_rd64(s.cw, CW_HVR_Y);
+    let q16: Int = ooda_sys_rd64(st, ST_HOVER_Q16);
+    let t_w: Int = if w > 180 { w - 180 } else { w - 16 };
+    fr_text_clip(s, 0, (t_w << 32) | 24, 10, 8, title, fg);
+    if badge != "" && w > 240 {
+        ui_n_rrect_fill(s, w - 172, 4, 64, 16, 2, card);
+        ui_n_rrect_border(s, w - 172, 4, 64, 16, 2, brd);
+        fr_text_clip(s, ((w - 170) << 32) | 4, (60 << 32) | 16, w - 168, 8, badge, acc);
+    }
+    let hbi: Int = fr_header_hit(w, mx, my);
+    let mut i: Int = 0;
+    while i < 4 && w >= 140 {
+        let bx: Int = w - 100 + i * 24;
+        let hover: Bool = hbi == i;
+        let bg_c: Int = if i == 3 && hover { err_c } else { fr_hover_color(card, acc, hover, q16) };
+        let bd_c: Int = if hover { if i == 3 { err_c } else { acc } } else { brd };
+        let _hb_btn: Int = ui_n_btn(s, (bx << 32) | 3, (20 << 32) | 18, bg_c, bd_c, if hover { 16 } else { 0 });
+        let ch: Int = if i == 0 { 95 } else if i == 1 { 43 } else if i == 2 { if flt { 70 } else { 84 } } else { 120 };
+        let tc: Int = if i == 3 && hover { ui_n_pal(s.cw, 0) } else if hover { acc } else { mut_c };
+        fr_glyph_clip(s, (bx << 32) | 3, (20 << 32) | 18, bx + 7, 8, ch, tc);
+        i = i + 1;
+    }
 }
 
 pub fn fr_calc_hit_bi(w: Int, h: Int, cx: Int, cy: Int) -> Int {
     let compact: Bool = w <= 480;
-    let rx: Int = if compact { 14 } else { 14 + ((w - 28) * 42 / 100) + 10 };
-    let rw: Int = if compact { w - 28 } else { w - 14 - rx };
-    let ky: Int = if compact { 128 } else { 14 };
-    let kh: Int = if compact { if h - 420 >= 48 { 268 } else { h - 142 } } else { h - 28 };
-    let bw: Int = (rw - 58) / 4;
-    let mut bh: Int = (kh - 58) / 4;
-    if !compact && bh > 60 { bh = 60; }
+    let rx: Int = if compact { 8 } else { 8 + ((w - 16) * 42 / 100) + 8 };
+    let rw: Int = if compact { w - 16 } else { w - 8 - rx };
+    let ky: Int = if compact { 116 } else { 32 };
+    let kh: Int = if compact { if h - 380 >= 48 { 248 } else { h - 124 } } else { h - 40 };
+    let bw: Int = (rw - 46) / 4;
+    let mut bh: Int = (kh - 46) / 4;
+    if !compact && bh > 58 { bh = 58; }
     if bw <= 0 || bh <= 0 { return 0 - 1; }
-    let dx: Int = cx - (rx + (rw - (4 * bw + 30)) / 2);
-    let dy: Int = cy - (ky + (kh - (4 * bh + 30)) / 2);
+    let dx: Int = cx - (rx + (rw - (4 * bw + 18)) / 2);
+    let dy: Int = cy - (ky + (kh - (4 * bh + 18)) / 2);
     if dx < 0 || dy < 0 { return 0 - 1; }
-    let col: Int = dx / (bw + 10);
-    let row: Int = dy / (bh + 10);
+    let col: Int = dx / (bw + 6);
+    let row: Int = dy / (bh + 6);
     if col < 0 || col >= 4 || row < 0 || row >= 4 { return 0 - 1; }
-    if (dx % (bw + 10)) >= bw || (dy % (bh + 10)) >= bh { return 0 - 1; }
+    if (dx % (bw + 6)) >= bw || (dy % (bh + 6)) >= bh { return 0 - 1; }
     return row * 4 + col;
-}
-
-pub fn fr_btn_3d(s: FrSurf, pos: Int, sz: Int, base_rgb: Int, bd_rgb: Int, state: Int) -> Int {
-    return ui_n_btn(fr_nsurf(s), pos, sz, base_rgb, bd_rgb, state);
-}
-
-pub fn fr_btn_var(s: FrSurf, pos: Int, sz: Int, variant: Int, state: Int) -> Int {
-    return ui_n_btn_var(fr_nsurf(s), pos, sz, variant, state);
-}
-
-pub fn fr_tab_bar_ind(s: FrSurf, x: Int, y: Int, w: Int, h: Int, active: Bool) {
-    ui_n_tab_bar_ind(fr_nsurf(s), x, y, w, h, active);
 }

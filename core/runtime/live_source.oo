@@ -8,6 +8,7 @@
 //   3. frame_action_confirm dispatches confirmed safe actions and returns status.
 
 import "ooda-standard/core/primitives/str.oo";
+import "ooda-standard/fs/os/host_grp/host_sys.oo";
 import "core/runtime/live_probes.oo";
 
 pub type TrustActionState = struct {
@@ -25,10 +26,10 @@ pub fn frame_eval_source(proc: &ProcessCap, src: String) -> String {
     if !str_starts_with(src, "cmd:") { return src; }
     let probe: String = str_trim(str_slice(src, 4, chars_len(src)));
     let mut r: Result[String, String] = Err("probe unavailable");
-    if probe == "uptime" { r = sys_exec(proc, "/usr/bin/uptime", "-p"); }
-    else if probe == "uname" { r = sys_exec(proc, "/usr/bin/uname", "-sr"); }
-    else if probe == "hostname" { r = sys_exec(proc, "/usr/bin/hostname"); }
-    else if probe == "date" { r = sys_exec(proc, "/usr/bin/date", "+%H:%M:%S"); }
+    if probe == "uptime" { r = sys_exec(proc, "uptime", "-p"); }
+    else if probe == "uname" { r = sys_exec(proc, "uname", "-sr"); }
+    else if probe == "hostname" { r = sys_exec(proc, "hostname"); }
+    else if probe == "date" { r = sys_exec(proc, "date", "+%H:%M:%S"); }
     else { return "refused: probe '" + probe + "' not allowlisted"; }
     if r.is_err() { return "probe unavailable"; }
     let out: String = str_trim(match r { Ok(s) => s, Err(_) => "" });
@@ -41,7 +42,7 @@ pub fn live_eval_source(proc: &ProcessCap, fr: &FsReadCap, env: &EnvCap, src: St
     }
     if src == "live:telemetry" { return live_telemetry_str(fr, kind); }
     if src == "live:fleet" {
-        let ld: String = live_read_word(fr, "/proc/loadavg");
+        let ld: String = live_first_word(match ooda_host_loadavg_raw(fr) { Ok(s) => s, Err(_) => "" });
         return "NODE,KERNEL,STATE,LOAD;" + frame_eval_source(proc, "cmd:hostname") + "," +
             frame_eval_source(proc, "cmd:uname") + ",ONLINE," + (if ld == "" { "0.00" } else { ld });
     }

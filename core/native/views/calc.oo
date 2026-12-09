@@ -1,9 +1,13 @@
 // # ooda-frame Native Calculator View (Zero-Alloc VMO)
 //
-// Descriptor: OOCARD1 name=calculator role=0 layout=float tagline=Weighted 3D Calculator & Tape
-// Setup: Pure --target x86_64-openooda --forbid-recursion; ooda-standard/core/app/ui/native/widgets.oo.
+// Logline: Flat Omarchy calculator with two-stack expression display, tape history, and 4x4 keypad.
+// Setup: Pure --target x86_64-openooda --forbid-recursion; ooda-standard/core/app/ui/native/{surf,kit}.oo.
+// Beats:
+//   1. Renders slim 24px headerbar with Min/Max/Float-Tile/Close and dense expression + tape cards.
+//   2. Renders 4x4 keypad using ui_n_btn with hover weight and press transitions.
 
-import "ooda-standard/core/app/ui/native/widgets.oo";
+import "ooda-standard/core/app/ui/native/surf.oo";
+import "ooda-standard/core/app/ui/native/kit.oo";
 import "core/native/proto.oo";
 import "core/native/text.oo";
 import "core/native/fx.oo";
@@ -27,72 +31,70 @@ fn fr_calc_key_ch(bi: Int) -> Int {
     return 43;
 }
 
-fn fr_paint_calc_display(s: FrSurf, st: Int, dx: Int, dy: Int, dw: Int, dh: Int) {
-    let ns: UiNSurf = UiNSurf { cw: s.cw, w: s.w, h: s.h, fmt: s.fmt };
+fn fr_paint_calc_display(s: UiNSurf, st: Int, dx: Int, dy: Int, dw: Int, dh: Int) {
     let fg: Int = ui_n_pal(s.cw, 4);
     let mut_c: Int = ui_n_pal(s.cw, 5);
     let acc: Int = ui_n_pal(s.cw, 6);
-    ui_n_card(ns, dx, dy, dw, dh, 8);
-    let cpos: Int = ((dx + 12) << 32) | ((dy + 6) & 4294967295);
-    let csz: Int = ((dw - 24) << 32) | ((dh - 12) & 4294967295);
+    ui_n_card(s, dx, dy, dw, dh, 2);
+    let cpos: Int = ((dx + 8) << 32) | ((dy + 4) & 4294967295);
+    let csz: Int = ((dw - 16) << 32) | ((dh - 8) & 4294967295);
     let elen: Int = ooda_sys_rd64(st, ST_EXPR_LEN);
     if elen <= 0 {
-        fr_glyph_clip(s, cpos, csz, dx + 16, dy + 14, 48, mut_c);
+        fr_glyph_clip(s, cpos, csz, dx + 12, dy + 10, 48, mut_c);
     } else {
         let mut ei: Int = 0;
-        while ei < elen && ei < 48 && ei * 6 < dw - 32 {
-            fr_glyph_clip(s, cpos, csz, dx + 16 + ei * 6, dy + 14, ooda_sys_rd8(st, ST_EXPR_BUF + ei), mut_c);
+        while ei < elen && ei < 48 && ei * 6 < dw - 24 {
+            fr_glyph_clip(s, cpos, csz, dx + 12 + ei * 6, dy + 10, ooda_sys_rd8(st, ST_EXPR_BUF + ei), mut_c);
             ei = ei + 1;
         }
     }
     if ooda_sys_rd64(st, ST_ERR) != 0 {
-        fr_text_clip(s, cpos, csz, dx + 16, dy + 38, "ERR", acc);
+        fr_text_clip(s, cpos, csz, dx + 12, dy + 32, "ERR", acc);
     } else if ooda_sys_rd64(st, ST_HAS_RES) != 0 {
         let rv: Int = ooda_sys_rd64(st, ST_RES_VAL);
-        let _nx: Int = fr_draw_int_2x(s, cpos, csz, dx + 16, dy + 34, rv, fg);
-        fr_text_clip(s, cpos, csz, dx + 16, dy + 78, "HEX", mut_c);
-        fr_draw_hex(s, cpos, csz, dx + 40, dy + 78, rv, fg);
+        let _nx: Int = fr_draw_int_2x(s, cpos, csz, dx + 12, dy + 28, rv, fg);
+        fr_text_clip(s, cpos, csz, dx + 12, dy + 68, "HEX", mut_c);
+        fr_draw_hex(s, cpos, csz, dx + 36, dy + 68, rv, fg);
     } else {
-        fr_text_clip(s, cpos, csz, dx + 16, dy + 38, "...", mut_c);
+        fr_text_clip(s, cpos, csz, dx + 12, dy + 32, "...", mut_c);
     }
-    let mx: Int = dx + dw - 96;
-    fr_text_clip(s, cpos, csz, mx, dy + 78, "MEM", mut_c);
+    let mx: Int = dx + dw - 88;
+    fr_text_clip(s, cpos, csz, mx, dy + 68, "MEM", mut_c);
     if ooda_sys_rd64(st, ST_HAS_MEM) != 0 {
-        let _mx: Int = fr_draw_int(s, cpos, csz, mx + 24, dy + 78, ooda_sys_rd64(st, ST_MEM_VAL), acc);
+        let _mx: Int = fr_draw_int(s, cpos, csz, mx + 24, dy + 68, ooda_sys_rd64(st, ST_MEM_VAL), acc);
     } else {
-        fr_text_clip(s, cpos, csz, mx + 24, dy + 78, "0", mut_c);
+        fr_text_clip(s, cpos, csz, mx + 24, dy + 68, "0", mut_c);
     }
 }
 
-fn fr_paint_calc_keypad(s: FrSurf, st: Int, rx: Int, ky: Int, rw: Int, kh: Int, compact: Bool) {
-    let ns: UiNSurf = UiNSurf { cw: s.cw, w: s.w, h: s.h, fmt: s.fmt };
+fn fr_paint_calc_keypad(s: UiNSurf, st: Int, rx: Int, ky: Int, rw: Int, kh: Int, compact: Bool) {
     let bg: Int = ui_n_pal(s.cw, 0);
     let card2: Int = ui_n_pal(s.cw, 2);
     let border: Int = ui_n_pal(s.cw, 3);
     let fg: Int = ui_n_pal(s.cw, 4);
     let acc: Int = ui_n_pal(s.cw, 6);
-    ui_n_card(ns, rx, ky, rw, kh, 8);
-    let bw: Int = (rw - 58) / 4;
-    let mut bh: Int = (kh - 58) / 4;
-    if !compact && bh > 60 { bh = 60; }
+    ui_n_card(s, rx, ky, rw, kh, 2);
+    let bw: Int = (rw - 46) / 4;
+    let mut bh: Int = (kh - 46) / 4;
+    if !compact && bh > 58 { bh = 58; }
     if bw <= 0 || bh <= 0 { return; }
-    let gx0: Int = rx + (rw - (4 * bw + 30)) / 2;
-    let gy0: Int = ky + (kh - (4 * bh + 30)) / 2;
+    let gx0: Int = rx + (rw - (4 * bw + 18)) / 2;
+    let gy0: Int = ky + (kh - (4 * bh + 18)) / 2;
     let hov_bi: Int = ooda_sys_rd64(st, ST_HOVER_BI);
     let prs_bi: Int = ooda_sys_rd64(st, ST_PRESS_BI);
     let ttl: Int = ooda_sys_rd64(st, ST_PRESS_TTL);
     let p_depth: Int = if ttl >= 5 { 2 } else if ttl >= 2 { 1 } else { 0 };
     let mut bi: Int = 0;
     while bi < 16 {
-        let bx: Int = gx0 + (bi % 4) * (bw + 10);
-        let by: Int = gy0 + (bi / 4) * (bh + 10);
+        let bx: Int = gx0 + (bi % 4) * (bw + 6);
+        let by: Int = gy0 + (bi / 4) * (bh + 6);
         let is_acc: Bool = (bi % 4) == 3 || bi == 14;
         let bg_b: Int = if is_acc { acc } else { card2 };
         let fg_b: Int = if is_acc { bg } else if bi == 12 { acc } else { fg };
         let bd_b: Int = if is_acc { acc } else { border };
         let hover: Int = if bi == hov_bi { 1 } else { 0 };
         let dep: Int = if bi == prs_bi && ttl > 0 { p_depth } else { 0 };
-        let by2: Int = ui_n_btn(ns, (bx << 32) | (by & 4294967295), (bw << 32) | (bh & 4294967295),
+        let by2: Int = ui_n_btn(s, (bx << 32) | (by & 4294967295), (bw << 32) | (bh & 4294967295),
             bg_b, bd_b, (hover << 4) | dep);
         let bpos: Int = (bx << 32) | (by2 & 4294967295);
         let bsz: Int = (bw << 32) | (bh & 4294967295);
@@ -101,52 +103,44 @@ fn fr_paint_calc_keypad(s: FrSurf, st: Int, rx: Int, ky: Int, rw: Int, kh: Int, 
     }
 }
 
-fn fr_paint_calc_tape(s: FrSurf, st: Int, tx: Int, ty: Int, tw: Int, th: Int) {
+fn fr_paint_calc_tape(s: UiNSurf, st: Int, tx: Int, ty: Int, tw: Int, th: Int) {
     if th < 48 { return; }
-    let ns: UiNSurf = UiNSurf { cw: s.cw, w: s.w, h: s.h, fmt: s.fmt };
     let fg: Int = ui_n_pal(s.cw, 4);
     let mut_c: Int = ui_n_pal(s.cw, 5);
-    ui_n_card(ns, tx, ty, tw, th, 8);
-    let tpos: Int = ((tx + 12) << 32) | ((ty + 6) & 4294967295);
-    let tsz: Int = ((tw - 24) << 32) | ((th - 12) & 4294967295);
-    fr_text_clip(s, tpos, tsz, tx + 16, ty + 10, "History", mut_c);
+    ui_n_card(s, tx, ty, tw, th, 2);
+    let tpos: Int = ((tx + 8) << 32) | ((ty + 4) & 4294967295);
+    let tsz: Int = ((tw - 16) << 32) | ((th - 8) & 4294967295);
+    fr_text_clip(s, tpos, tsz, tx + 12, ty + 8, "History", mut_c);
     let tc: Int = ooda_sys_rd64(st, ST_TAPE_CNT);
     let mut ti: Int = 0;
-    while ti < tc && ti < 4 && 28 + ti * 15 + 7 < th - 6 {
-        let ry: Int = ty + 28 + ti * 15;
-        let _tx: Int = fr_draw_int(s, tpos, tsz, tx + 16, ry, ooda_sys_rd64(st, ST_TAPE_BUF + ti * 8), fg);
+    while ti < tc && ti < 4 && 24 + ti * 15 + 7 < th - 6 {
+        let ry: Int = ty + 24 + ti * 15;
+        let _tx: Int = fr_draw_int(s, tpos, tsz, tx + 12, ry, ooda_sys_rd64(st, ST_TAPE_BUF + ti * 8), fg);
         ti = ti + 1;
     }
 }
 
-pub fn fr_paint_calc(s: FrSurf, st: Int, w: Int, h: Int) {
-    let ns: UiNSurf = UiNSurf { cw: s.cw, w: s.w, h: s.h, fmt: s.fmt };
-    let _mx: Int = ooda_sys_rd64(s.cw, CW_HVR_X);
-    let _my: Int = ooda_sys_rd64(s.cw, CW_HVR_Y);
-    let fg: Int = ui_n_pal(s.cw, 4);
-    let acc: Int = ui_n_pal(s.cw, 6);
-    let _hb: Int = ui_n_headerbar(ns, 0, (w << 32) | 32, 64, 52);
-    fr_text_clip(s, 0, (w << 32) | 32, 16, 12, "Calculator", fg);
-    fr_text_clip(s, 0, (w << 32) | 32, w - 54, 12, "FLOAT", acc);
-    let top: Int = 40;
+pub fn fr_paint_calc(s: UiNSurf, st: Int, w: Int, h: Int) {
+    fr_header_draw(s, st, w, "Calculator", "FLOAT");
+    let top: Int = 32;
     let compact: Bool = w <= 480;
     if compact {
-        let cw_card: Int = w - 24;
-        let tape_h: Int = h - top - 392;
-        fr_paint_calc_display(s, st, 12, top, cw_card, 104);
+        let cw_card: Int = w - 16;
+        let tape_h: Int = h - top - 340;
+        fr_paint_calc_display(s, st, 8, top, cw_card, 80);
         if tape_h >= 48 {
-            fr_paint_calc_keypad(s, st, 12, top + 114, cw_card, 268, true);
-            fr_paint_calc_tape(s, st, 12, top + 392, cw_card, tape_h);
+            fr_paint_calc_keypad(s, st, 8, top + 84, cw_card, 248, true);
+            fr_paint_calc_tape(s, st, 8, top + 340, cw_card, tape_h);
         } else {
-            fr_paint_calc_keypad(s, st, 12, top + 114, cw_card, h - top - 126, true);
+            fr_paint_calc_keypad(s, st, 8, top + 84, cw_card, h - top - 92, true);
         }
     } else {
-        let cw_card: Int = w - 24;
+        let cw_card: Int = w - 16;
         let lw: Int = cw_card * 42 / 100;
-        let rx: Int = 12 + lw + 10;
-        let rw: Int = w - 12 - rx;
-        fr_paint_calc_display(s, st, 12, top, lw, 104);
-        fr_paint_calc_tape(s, st, 12, top + 114, lw, h - top - 126);
-        fr_paint_calc_keypad(s, st, rx, top, rw, h - top - 12, false);
+        let rx: Int = 8 + lw + 8;
+        let rw: Int = w - 8 - rx;
+        fr_paint_calc_display(s, st, 8, top, lw, 92);
+        fr_paint_calc_tape(s, st, 8, top + 100, lw, h - top - 108);
+        fr_paint_calc_keypad(s, st, rx, top, rw, h - top - 8, false);
     }
 }

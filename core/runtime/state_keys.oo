@@ -7,6 +7,7 @@
 //   2. Forward remaining calculator keys to pa_calc_key.
 
 import "core/schema/frame_doc.oo";
+import "core/morph/ai_morph.oo";
 import "core/pin/store.oo";
 import "core/runtime/live_source.oo";
 import "core/runtime/pane_actions.oo";

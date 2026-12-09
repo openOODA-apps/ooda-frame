@@ -1,11 +1,18 @@
 // # ooda-frame Native Studio Canvas & Layers View (Zero-Alloc VMO)
 //
-// Descriptor: OOCARD1 name=studio role=21 layout=tile tagline=Vector Canvas & Layer Studio
-// Setup: Pure --target x86_64-openooda --forbid-recursion; ooda-standard/core/app/ui/native/widgets.oo.
+// Logline: Flat Omarchy vector canvas & layer studio with tools sidebar, palette, and layers.
+// Setup: Pure --target x86_64-openooda --forbid-recursion; ooda-standard/core/app/ui/native/{proto,surf,kit,widgets}.oo.
+// Beats:
+//   1. Renders slim 24px headerbar with Min/Max/Float-Tile/Close and 3-column studio layout.
+//   2. Renders interactive tool rows, vector canvas, color swatches, and layer inspector.
 
+import "ooda-standard/core/app/ui/native/proto.oo";
+import "ooda-standard/core/app/ui/native/surf.oo";
+import "ooda-standard/core/app/ui/native/kit.oo";
 import "ooda-standard/core/app/ui/native/widgets.oo";
 import "core/native/proto.oo";
 import "core/native/text.oo";
+import "core/native/fx.oo";
 
 pub const ST_ST_TOOL: Int = 2776;
 pub const ST_ST_COL: Int = 2784;
@@ -36,135 +43,130 @@ fn fr_st_swatch(cw: Int, idx: Int) -> Int {
 }
 
 pub fn fr_studio_hit(w: Int, h: Int, mx: Int, my: Int) -> Int {
-    let sw: Int = 104;
+    let sw: Int = 100;
     let mut ti: Int = 0;
     while ti < 4 {
-        let ty: Int = 82 + ti * 36;
-        if mx >= 18 && mx < 12 + sw - 6 && my >= ty && my < ty + 32 { return ti; }
+        let ty: Int = 58 + ti * 34;
+        if mx >= 14 && mx < 8 + sw - 6 && my >= ty && my < ty + 30 { return ti; }
         ti = ti + 1;
     }
-    let iw: Int = 148;
-    let cx: Int = 12 + sw + 8;
-    let cw2: Int = w - 12 - sw - iw - 28;
-    if mx >= cx + 8 && mx < cx + cw2 - 8 && my >= 82 && my < h - 22 { return 5; }
+    let iw: Int = 144;
+    let cx: Int = 8 + sw + 8;
+    let cw2: Int = w - 8 - sw - iw - 24;
+    if mx >= cx + 8 && mx < cx + cw2 - 8 && my >= 58 && my < h - 16 { return 5; }
     let ix: Int = cx + cw2 + 8;
     let mut ci: Int = 0;
     while ci < 6 {
-        let sx: Int = ix + 12 + (ci % 3) * 40;
-        let sy: Int = 82 + (ci / 3) * 32;
+        let sx: Int = ix + 10 + (ci % 3) * 40;
+        let sy: Int = 58 + (ci / 3) * 30;
         if mx >= sx && mx < sx + 32 && my >= sy && my < sy + 24 { return 10 + ci; }
         ci = ci + 1;
     }
     let mut li: Int = 0;
     while li < 3 {
-        let ly: Int = 178 + li * 38;
-        if mx >= ix + 8 && mx < ix + iw - 8 && my >= ly && my < ly + 32 { return 20 + li; }
+        let ly: Int = 150 + li * 36;
+        if mx >= ix + 8 && mx < ix + iw - 8 && my >= ly && my < ly + 30 { return 20 + li; }
         li = li + 1;
     }
     return 0 - 1;
 }
 
-fn fr_paint_st_tools(s: FrSurf, ns: UiNSurf, st: Int, sw: Int, sh: Int, mx: Int, my: Int) {
+fn fr_paint_st_tools(s: UiNSurf, st: Int, sw: Int, sh: Int, mx: Int, my: Int) {
     let fg: Int = ui_n_pal(s.cw, 4);
     let mut_c: Int = ui_n_pal(s.cw, 5);
     let acc: Int = ui_n_pal(s.cw, 6);
-    let pos: Int = (16 << 32) | 50;
-    let sz: Int = ((sw - 8) << 32) | (sh - 8);
+    let pos: Int = (12 << 32) | 30;
+    let sz: Int = ((sw - 8) << 32) | (sh - 6);
     let tool: Int = ooda_sys_rd64(st, ST_ST_TOOL) % 4;
-    fr_text_clip(s, pos, sz, 20, 58, "TOOLS", acc);
+    fr_text_clip(s, pos, sz, 16, 38, "TOOLS", acc);
     let mut ti: Int = 0;
     while ti < 4 {
-        let ty: Int = 82 + ti * 36;
-        if ty + 32 < 46 + sh - 8 {
-            let hover: Bool = mx >= 18 && mx < 12 + sw - 6 && my >= ty && my < ty + 32;
-            let ry: Int = ui_n_sidebar_row(ns, (18 << 32) | (ty & 4294967295), ((sw - 12) << 32) | 32,
+        let ty: Int = 58 + ti * 34;
+        if ty + 30 < 28 + sh - 8 {
+            let hover: Bool = mx >= 14 && mx < 8 + sw - 6 && my >= ty && my < ty + 30;
+            let tx: Int = ui_n_sidebar_row(s, (14 << 32) | (ty & 4294967295), ((sw - 12) << 32) | 30,
                 ti == tool, hover);
-            fr_text_clip(s, pos, sz, 28, ry + 11, fr_st_tool_name(ti), if ti == tool { acc } else { fg });
+            fr_text_clip(s, pos, sz, tx, ty + 11, fr_st_tool_name(ti), if ti == tool { acc } else { fg });
         }
         ti = ti + 1;
     }
-    if sh > 250 {
-        fr_text_clip(s, pos, sz, 20, 46 + sh - 24, "100%", mut_c);
+    if sh > 220 {
+        fr_text_clip(s, pos, sz, 16, 28 + sh - 20, "100%", mut_c);
     }
 }
 
-fn fr_paint_st_canvas(s: FrSurf, ns: UiNSurf, st: Int, cx: Int, cw2: Int, h: Int) {
+fn fr_paint_st_canvas(s: UiNSurf, st: Int, cx: Int, cw2: Int, h: Int) {
     let bg: Int = ui_n_pal(s.cw, 0);
     let fg: Int = ui_n_pal(s.cw, 4);
     let mut_c: Int = ui_n_pal(s.cw, 5);
     let acc: Int = ui_n_pal(s.cw, 6);
-    let sh: Int = h - 58;
-    let pos: Int = ((cx + 4) << 32) | 50;
-    let sz: Int = ((cw2 - 8) << 32) | (sh - 8);
+    let sh: Int = h - 36;
+    let pos: Int = ((cx + 4) << 32) | 30;
+    let sz: Int = ((cw2 - 8) << 32) | (sh - 6);
     let tool: Int = ooda_sys_rd64(st, ST_ST_TOOL) % 4;
     let col: Int = fr_st_swatch(s.cw, ooda_sys_rd64(st, ST_ST_COL) % 6);
     let strokes: Int = ooda_sys_rd64(st, ST_ST_STROKES);
-    fr_text_clip(s, pos, sz, cx + 10, 58, "CANVAS", acc);
-    fr_text_clip(s, pos, sz, cx + cw2 - 58, 58, fr_st_tool_name(tool), mut_c);
+    fr_text_clip(s, pos, sz, cx + 10, 38, "CANVAS", acc);
+    fr_text_clip(s, pos, sz, cx + cw2 - 54, 38, fr_st_tool_name(tool), mut_c);
     let vx: Int = cx + 8;
-    let vy: Int = 82;
+    let vy: Int = 58;
     let vw: Int = cw2 - 16;
-    let vh: Int = h - 104;
+    let vh: Int = h - 74;
     if vw > 30 && vh > 30 {
-        fr_rrect_fill(s, vx, vy, vw, vh, 6, bg);
-        fr_rrect_border(s, vx, vy, vw, vh, 6, mut_c);
-        fr_rrect_fill(s, vx + 18, vy + 20, vw / 3, vh / 3, 6, col);
-        fr_fill_rect(s, vx + 18, vy + vh / 2 + 12, vw - 36, 2, acc);
-        fr_text_clip(s, pos, sz, vx + 18, vy + vh - 22, "Strokes:", mut_c);
-        let _sx: Int = fr_draw_int(s, pos, sz, vx + 72, vy + vh - 22, strokes, fg);
+        ui_n_rrect_fill(s, vx, vy, vw, vh, 2, bg);
+        ui_n_rrect_border(s, vx, vy, vw, vh, 2, mut_c);
+        ui_n_rrect_fill(s, vx + 16, vy + 18, vw / 3, vh / 3, 2, col);
+        ui_n_fill_rect(s, vx + 16, vy + vh / 2 + 10, vw - 32, 2, acc);
+        fr_text_clip(s, pos, sz, vx + 16, vy + vh - 20, "Strokes:", mut_c);
+        let _sx: Int = fr_draw_int(s, pos, sz, vx + 70, vy + vh - 20, strokes, fg);
     }
 }
 
-fn fr_paint_st_insp(s: FrSurf, ns: UiNSurf, st: Int, ix: Int, iw: Int, sh: Int, mx: Int, my: Int) {
+fn fr_paint_st_insp(s: UiNSurf, st: Int, ix: Int, iw: Int, sh: Int, mx: Int, my: Int) {
     let fg: Int = ui_n_pal(s.cw, 4);
     let mut_c: Int = ui_n_pal(s.cw, 5);
     let acc: Int = ui_n_pal(s.cw, 6);
-    let pos: Int = ((ix + 4) << 32) | 50;
-    let sz: Int = ((iw - 8) << 32) | (sh - 8);
+    let pos: Int = ((ix + 4) << 32) | 30;
+    let sz: Int = ((iw - 8) << 32) | (sh - 6);
     let col_i: Int = ooda_sys_rd64(st, ST_ST_COL) % 6;
     let lay: Int = ooda_sys_rd64(st, ST_ST_LAYER) % 3;
-    fr_text_clip(s, pos, sz, ix + 12, 58, "PALETTE", acc);
+    fr_text_clip(s, pos, sz, ix + 10, 38, "PALETTE", acc);
     let mut ci: Int = 0;
     while ci < 6 {
-        let sx: Int = ix + 12 + (ci % 3) * 40;
-        let sy: Int = 82 + (ci / 3) * 32;
+        let sx: Int = ix + 10 + (ci % 3) * 40;
+        let sy: Int = 58 + (ci / 3) * 30;
         let hov: Bool = mx >= sx && mx < sx + 32 && my >= sy && my < sy + 24;
-        fr_rrect_fill(s, sx, sy, 32, 24, 4, fr_st_swatch(s.cw, ci));
-        if ci == col_i || hov { fr_rrect_border(s, sx, sy, 32, 24, 4, fg); }
+        ui_n_rrect_fill(s, sx, sy, 32, 24, 2, fr_st_swatch(s.cw, ci));
+        if ci == col_i || hov { ui_n_rrect_border(s, sx, sy, 32, 24, 2, fg); }
         ci = ci + 1;
     }
-    fr_text_clip(s, pos, sz, ix + 12, 156, "LAYERS", acc);
+    fr_text_clip(s, pos, sz, ix + 10, 128, "LAYERS", acc);
     let mut li: Int = 0;
     while li < 3 {
-        let ly: Int = 178 + li * 38;
-        if ly + 32 < 46 + sh - 8 {
-            let hov: Bool = mx >= ix + 8 && mx < ix + iw - 8 && my >= ly && my < ly + 32;
-            ui_n_list_row(ns, ((ix + 8) << 32) | (ly & 4294967295), ((iw - 16) << 32) | 32, li, hov, li == lay);
+        let ly: Int = 150 + li * 36;
+        if ly + 30 < 28 + sh - 8 {
+            let hov: Bool = mx >= ix + 8 && mx < ix + iw - 8 && my >= ly && my < ly + 30;
+            ui_n_list_row(s, ((ix + 8) << 32) | (ly & 4294967295), ((iw - 16) << 32) | 30, li, hov, li == lay);
             fr_text_clip(s, pos, sz, ix + 16, ly + 11, fr_st_layer_name(li), if li == lay { acc } else { mut_c });
         }
         li = li + 1;
     }
 }
 
-pub fn fr_paint_studio(s: FrSurf, st: Int, w: Int, h: Int) {
-    let ns: UiNSurf = UiNSurf { cw: s.cw, w: s.w, h: s.h, fmt: s.fmt };
-    let fg: Int = ui_n_pal(s.cw, 4);
-    let acc: Int = ui_n_pal(s.cw, 6);
+pub fn fr_paint_studio(s: UiNSurf, st: Int, w: Int, h: Int) {
     let mx: Int = ooda_sys_rd64(s.cw, CW_HVR_X);
     let my: Int = ooda_sys_rd64(s.cw, CW_HVR_Y);
-    let _hb: Int = ui_n_headerbar(ns, 0, (w << 32) | 38, 84, 64);
-    fr_text_clip(s, 0, (w << 32) | 38, 16, 14, "Studio", fg);
-    fr_text_clip(s, 0, (w << 32) | 38, w - 62, 14, "VECTOR", acc);
-    let sw: Int = 104;
-    let iw: Int = 148;
-    let cx: Int = 12 + sw + 8;
-    let cw2: Int = w - 12 - sw - iw - 28;
+    fr_header_draw(s, st, w, "Studio", "VECTOR");
+    let sw: Int = 100;
+    let iw: Int = 144;
+    let cx: Int = 8 + sw + 8;
+    let cw2: Int = w - 8 - sw - iw - 24;
     let ix: Int = cx + cw2 + 8;
-    let sh: Int = h - 58;
-    ui_n_card(ns, 12, 46, sw, sh, 8);
-    ui_n_card(ns, cx, 46, cw2, sh, 8);
-    ui_n_card(ns, ix, 46, iw, sh, 8);
-    fr_paint_st_tools(s, ns, st, sw, sh, mx, my);
-    fr_paint_st_canvas(s, ns, st, cx, cw2, h);
-    fr_paint_st_insp(s, ns, st, ix, iw, sh, mx, my);
+    let sh: Int = h - 36;
+    ui_n_card(s, 8, 28, sw, sh, 2);
+    ui_n_card(s, cx, 28, cw2, sh, 2);
+    ui_n_card(s, ix, 28, iw, sh, 2);
+    fr_paint_st_tools(s, st, sw, sh, mx, my);
+    fr_paint_st_canvas(s, st, cx, cw2, h);
+    fr_paint_st_insp(s, st, ix, iw, sh, mx, my);
 }

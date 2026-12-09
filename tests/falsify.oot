@@ -1,0 +1,22 @@
+# ooda-frame behavioral falsification contract
+# Format: name|args_space_sep|expect_rc|must_contain|must_not_contain
+# Executed by `ooda-verify falsify` and `ooda-verify cycle` under PATH=/nonexistent + OODA_LEAK_CHECK=1.
+#
+# Cases:
+# 1. Version, help, about, eval, conv, stats, and pins succeed deterministically
+# 2. Unknown subcommands, bad about flags, division by zero, and traversal paths are refused (exit 2)
+#
+help_ok|--help|0|ooda-frame|unknown
+version_ok|--version|0|ooda-frame v0.9.0|0.2.0
+about_json|about --json|0|"version":"0.9.0"|0.2.0
+about_card|about --card|0|OOCARD1|error
+about_bad|about --bogus|2||OOCARD1
+eval_ok|eval 2048*16+512|0|33280|error
+eval_div0|eval 10/0|2|ooda-frame eval:|33280
+conv_ok|conv 100 km mi|0|62 mi|error
+stats_ok|stats 10,20,30,40|0|mean=25|error
+pins_json|pins --json|0|"ok":true|error
+unpin_traversal|unpin ../evil|2|invalid slug|unpinned
+unknown_cmd|no-such-verb|2||PASS
+#
+# End of ooda-frame falsification contract

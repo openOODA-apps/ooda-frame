@@ -1,11 +1,18 @@
 // # ooda-frame Native Camera Preview & Gallery View (Zero-Alloc VMO)
 //
-// Descriptor: OOCARD1 name=camera role=19 layout=tile tagline=Live Camera Preview & Gallery
-// Setup: Pure --target x86_64-openooda --forbid-recursion; ooda-standard/core/app/ui/native/widgets.oo.
+// Logline: Flat Omarchy live camera preview viewfinder, capture/record controls, and gallery.
+// Setup: Pure --target x86_64-openooda --forbid-recursion; ooda-standard/core/app/ui/native/{proto,surf,kit,widgets}.oo.
+// Beats:
+//   1. Renders slim 24px headerbar with Min/Max/Float-Tile/Close and live preview reticle.
+//   2. Renders Capture/Record buttons and gallery list rows with hover highlights.
 
+import "ooda-standard/core/app/ui/native/proto.oo";
+import "ooda-standard/core/app/ui/native/surf.oo";
+import "ooda-standard/core/app/ui/native/kit.oo";
 import "ooda-standard/core/app/ui/native/widgets.oo";
 import "core/native/proto.oo";
 import "core/native/text.oo";
+import "core/native/fx.oo";
 
 pub const ST_CM_REC: Int = 2688;
 pub const ST_CM_CNT: Int = 2696;
@@ -13,107 +20,102 @@ pub const ST_CM_SEL: Int = 2704;
 pub const ST_CM_FRAME: Int = 2712;
 
 pub fn fr_camera_hit(w: Int, h: Int, mx: Int, my: Int) -> Int {
-    let lw: Int = (w - 32) * 3 / 5;
-    let cy: Int = h - 52;
-    let bw: Int = (lw - 32) / 2;
-    if mx >= 20 && mx < 20 + bw && my >= cy && my < cy + 32 { return 0; }
-    if mx >= 28 + bw && mx < 28 + bw * 2 && my >= cy && my < cy + 32 { return 1; }
-    let rx: Int = 12 + lw + 8;
-    let rw: Int = w - 12 - rx;
+    let lw: Int = (w - 24) * 3 / 5;
+    let cy: Int = h - 46;
+    let bw: Int = (lw - 24) / 2;
+    if mx >= 16 && mx < 16 + bw && my >= cy && my < cy + 30 { return 0; }
+    if mx >= 24 + bw && mx < 24 + bw * 2 && my >= cy && my < cy + 30 { return 1; }
+    let rx: Int = 8 + lw + 8;
+    let rw: Int = w - 8 - rx;
     let mut gi: Int = 0;
     while gi < 4 {
-        let gy: Int = 82 + gi * 44;
-        if mx >= rx + 10 && mx < rx + rw - 10 && my >= gy && my < gy + 38 { return 10 + gi; }
+        let gy: Int = 58 + gi * 42;
+        if mx >= rx + 10 && mx < rx + rw - 10 && my >= gy && my < gy + 36 { return 10 + gi; }
         gi = gi + 1;
     }
     return 0 - 1;
 }
 
-fn fr_paint_cm_view(s: FrSurf, ns: UiNSurf, st: Int, lw: Int, h: Int, mx: Int, my: Int) {
+fn fr_paint_cm_view(s: UiNSurf, st: Int, lw: Int, h: Int, mx: Int, my: Int) {
     let bg: Int = ui_n_pal(s.cw, 0);
     let fg: Int = ui_n_pal(s.cw, 4);
     let mut_c: Int = ui_n_pal(s.cw, 5);
     let acc: Int = ui_n_pal(s.cw, 6);
-    let sh: Int = h - 58;
-    let pos: Int = (16 << 32) | 50;
-    let sz: Int = ((lw - 8) << 32) | (sh - 8);
+    let sh: Int = h - 36;
+    let pos: Int = (12 << 32) | 30;
+    let sz: Int = ((lw - 8) << 32) | (sh - 6);
     let rec: Bool = ooda_sys_rd64(st, ST_CM_REC) != 0;
     let frm: Int = ooda_sys_rd64(st, ST_CM_FRAME);
-    fr_text_clip(s, pos, sz, 22, 58, "LIVE PREVIEW", acc);
-    ui_n_badge(ns, ((lw - 48) << 32) | 54, (50 << 32) | 18, if rec { 2 } else { 3 });
-    fr_text_clip(s, pos, sz, lw - 38, 59, if rec { "REC" } else { "60P" }, if rec { bg } else { fg });
-    let vx: Int = 20;
-    let vy: Int = 82;
+    fr_text_clip(s, pos, sz, 16, 38, "LIVE PREVIEW", acc);
+    ui_n_badge(s, ((lw - 48) << 32) | 34, (48 << 32) | 18, if rec { 2 } else { 3 });
+    fr_text_clip(s, pos, sz, lw - 38, 39, if rec { "REC" } else { "60P" }, if rec { bg } else { fg });
+    let vx: Int = 16;
+    let vy: Int = 58;
     let vw: Int = lw - 16;
-    let vh: Int = h - 144;
+    let vh: Int = h - 112;
     if vw > 40 && vh > 40 {
-        fr_rrect_fill(s, vx, vy, vw, vh, 6, bg);
-        fr_rrect_border(s, vx, vy, vw, vh, 6, if rec { acc } else { mut_c });
+        ui_n_rrect_fill(s, vx, vy, vw, vh, 2, bg);
+        ui_n_rrect_border(s, vx, vy, vw, vh, 2, if rec { acc } else { mut_c });
         let cx: Int = vx + vw / 2;
         let cy_mid: Int = vy + vh / 2;
-        fr_fill_rect(s, cx - 16, cy_mid, 32, 1, acc);
-        fr_fill_rect(s, cx, cy_mid - 16, 1, 32, acc);
+        ui_n_fill_rect(s, cx - 16, cy_mid, 32, 1, acc);
+        ui_n_fill_rect(s, cx, cy_mid - 16, 1, 32, acc);
         fr_text_clip(s, pos, sz, vx + 10, vy + 10, "CAM0 1280x720", mut_c);
         let _fx: Int = fr_draw_int(s, pos, sz, vx + 10, vy + vh - 18, frm, fg);
     }
-    let cy: Int = h - 52;
-    let bw: Int = (lw - 32) / 2;
-    let chov: Int = if mx >= 20 && mx < 20 + bw && my >= cy && my < cy + 32 { 16 } else { 0 };
-    let rhov: Int = if mx >= 28 + bw && mx < 28 + bw * 2 && my >= cy && my < cy + 32 { 16 } else { 0 };
-    let cy2: Int = ui_n_btn_var(ns, (20 << 32) | (cy & 4294967295), (bw << 32) | 32, 1, chov);
-    fr_text_clip(s, pos, sz, 32, cy2 + 12, "Capture", bg);
-    let ry2: Int = ui_n_btn_var(ns, ((28 + bw) << 32) | (cy & 4294967295), (bw << 32) | 32,
+    let cy: Int = h - 46;
+    let bw: Int = (lw - 24) / 2;
+    let chov: Int = if mx >= 16 && mx < 16 + bw && my >= cy && my < cy + 30 { 16 } else { 0 };
+    let rhov: Int = if mx >= 24 + bw && mx < 24 + bw * 2 && my >= cy && my < cy + 30 { 16 } else { 0 };
+    let cy2: Int = ui_n_btn_var(s, (16 << 32) | (cy & 4294967295), (bw << 32) | 30, 1, chov);
+    fr_text_clip(s, pos, sz, 28, cy2 + 11, "Capture", bg);
+    let ry2: Int = ui_n_btn_var(s, ((24 + bw) << 32) | (cy & 4294967295), (bw << 32) | 30,
         if rec { 1 } else { 0 }, rhov);
-    fr_text_clip(s, pos, sz, 40 + bw, ry2 + 12, if rec { "Stop" } else { "Record" },
+    fr_text_clip(s, pos, sz, 36 + bw, ry2 + 11, if rec { "Stop" } else { "Record" },
         if rec { bg } else { fg });
 }
 
-fn fr_paint_cm_gal(s: FrSurf, ns: UiNSurf, st: Int, rx: Int, rw: Int, sh: Int, mx: Int, my: Int) {
+fn fr_paint_cm_gal(s: UiNSurf, st: Int, rx: Int, rw: Int, sh: Int, mx: Int, my: Int) {
     let fg: Int = ui_n_pal(s.cw, 4);
     let mut_c: Int = ui_n_pal(s.cw, 5);
     let acc: Int = ui_n_pal(s.cw, 6);
-    let pos: Int = ((rx + 6) << 32) | 50;
-    let sz: Int = ((rw - 12) << 32) | (sh - 8);
+    let pos: Int = ((rx + 6) << 32) | 30;
+    let sz: Int = ((rw - 12) << 32) | (sh - 6);
     let cnt: Int = ooda_sys_rd64(st, ST_CM_CNT);
     let sel: Int = ooda_sys_rd64(st, ST_CM_SEL) % 4;
-    fr_text_clip(s, pos, sz, rx + 14, 58, "GALLERY", acc);
-    ui_n_badge(ns, ((rx + rw - 52) << 32) | 54, (40 << 32) | 18, 1);
-    let _cx: Int = fr_draw_int(s, pos, sz, rx + rw - 38, 59, cnt, ui_n_pal(s.cw, 0));
+    fr_text_clip(s, pos, sz, rx + 12, 38, "GALLERY", acc);
+    ui_n_badge(s, ((rx + rw - 48) << 32) | 34, (38 << 32) | 18, 1);
+    let _cx: Int = fr_draw_int(s, pos, sz, rx + rw - 34, 39, cnt, ui_n_pal(s.cw, 0));
     if cnt <= 0 {
-        ui_n_empty_state(ns, ((rx + 12) << 32) | 84, ((rw - 24) << 32) | (sh - 56), 28);
+        ui_n_empty_state(s, ((rx + 10) << 32) | 58, ((rw - 20) << 32) | (sh - 40), 28);
         return;
     }
     let mut gi: Int = 0;
     while gi < 4 && gi < cnt {
-        let gy: Int = 82 + gi * 44;
-        if gy + 38 < 46 + sh - 8 {
-            let hov: Bool = mx >= rx + 10 && mx < rx + rw - 10 && my >= gy && my < gy + 38;
-            ui_n_list_row(ns, ((rx + 10) << 32) | (gy & 4294967295), ((rw - 20) << 32) | 38, gi, hov, gi == sel);
+        let gy: Int = 58 + gi * 42;
+        if gy + 36 < 28 + sh - 8 {
+            let hov: Bool = mx >= rx + 10 && mx < rx + rw - 10 && my >= gy && my < gy + 36;
+            ui_n_list_row(s, ((rx + 10) << 32) | (gy & 4294967295), ((rw - 20) << 32) | 36, gi, hov, gi == sel);
             let num: Int = cnt - gi;
-            fr_text_clip(s, pos, sz, rx + 18, gy + 8, "img_", fg);
-            let nx: Int = fr_draw_int(s, pos, sz, rx + 42, gy + 8, num, fg);
-            fr_text_clip(s, pos, sz, nx, gy + 8, ".qoi", mut_c);
-            fr_text_clip(s, pos, sz, rx + 18, gy + 22, "1280x720", mut_c);
+            fr_text_clip(s, pos, sz, rx + 18, gy + 7, "img_", fg);
+            let nx: Int = fr_draw_int(s, pos, sz, rx + 42, gy + 7, num, fg);
+            fr_text_clip(s, pos, sz, nx, gy + 7, ".qoi", mut_c);
+            fr_text_clip(s, pos, sz, rx + 18, gy + 20, "1280x720", mut_c);
         }
         gi = gi + 1;
     }
 }
 
-pub fn fr_paint_camera(s: FrSurf, st: Int, w: Int, h: Int) {
-    let ns: UiNSurf = UiNSurf { cw: s.cw, w: s.w, h: s.h, fmt: s.fmt };
-    let fg: Int = ui_n_pal(s.cw, 4);
-    let acc: Int = ui_n_pal(s.cw, 6);
+pub fn fr_paint_camera(s: UiNSurf, st: Int, w: Int, h: Int) {
     let mx: Int = ooda_sys_rd64(s.cw, CW_HVR_X);
     let my: Int = ooda_sys_rd64(s.cw, CW_HVR_Y);
-    let _hb: Int = ui_n_headerbar(ns, 0, (w << 32) | 38, 84, 64);
-    fr_text_clip(s, 0, (w << 32) | 38, 16, 14, "Camera", fg);
-    fr_text_clip(s, 0, (w << 32) | 38, w - 62, 14, "READY", acc);
-    let lw: Int = (w - 32) * 3 / 5;
-    let rx: Int = 12 + lw + 8;
-    let rw: Int = w - 12 - rx;
-    let sh: Int = h - 58;
-    ui_n_card(ns, 12, 46, lw, sh, 8);
-    ui_n_card(ns, rx, 46, rw, sh, 8);
-    fr_paint_cm_view(s, ns, st, lw, h, mx, my);
-    fr_paint_cm_gal(s, ns, st, rx, rw, sh, mx, my);
+    fr_header_draw(s, st, w, "Camera", "READY");
+    let lw: Int = (w - 24) * 3 / 5;
+    let rx: Int = 8 + lw + 8;
+    let rw: Int = w - 8 - rx;
+    let sh: Int = h - 36;
+    ui_n_card(s, 8, 28, lw, sh, 2);
+    ui_n_card(s, rx, 28, rw, sh, 2);
+    fr_paint_cm_view(s, st, lw, h, mx, my);
+    fr_paint_cm_gal(s, st, rx, rw, sh, mx, my);
 }

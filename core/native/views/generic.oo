@@ -1,9 +1,14 @@
 // # ooda-frame Native Generic .oot Frame Descriptor & Role Renderer (Zero-Alloc VMO)
 //
-// Descriptor: OOCARD1 name=generic role=2 layout=tile tagline=Extensible .oot Frame Role Renderer
-// Setup: Pure --target x86_64-openooda --forbid-recursion; ooda-standard/core/app/ui/native/widgets.oo.
+// Logline: Flat Omarchy extensible .oot frame role renderer with descriptor card and live bar stage.
+// Setup: Pure --target x86_64-openooda --forbid-recursion; ooda-standard/core/app/ui/native/{proto,surf,kit}.oo.
+// Beats:
+//   1. Renders slim 24px headerbar with Min/Max/Float-Tile/Close and role metadata card.
+//   2. Renders live .oot stage bars and hover-reactive Refresh/Inspect controls.
 
-import "ooda-standard/core/app/ui/native/widgets.oo";
+import "ooda-standard/core/app/ui/native/proto.oo";
+import "ooda-standard/core/app/ui/native/surf.oo";
+import "ooda-standard/core/app/ui/native/kit.oo";
 import "core/native/proto.oo";
 import "core/native/text.oo";
 import "core/native/fx.oo";
@@ -61,7 +66,7 @@ fn fr_role_desc(role: Int) -> String {
     return "Generic .oot Descriptor";
 }
 
-fn fr_paint_stage_bars(s: FrSurf, rx: Int, ry: Int, rw: Int, rh: Int, role: Int) {
+fn fr_paint_stage_bars(s: UiNSurf, rx: Int, ry: Int, rw: Int, rh: Int, role: Int) {
     let acc: Int = ui_n_pal(s.cw, 6);
     let info: Int = ui_n_pal(s.cw, 7);
     let ok_c: Int = ui_n_pal(s.cw, 8);
@@ -76,72 +81,68 @@ fn fr_paint_stage_bars(s: FrSurf, rx: Int, ry: Int, rw: Int, rh: Int, role: Int)
         let bx: Int = rx + 12 + i * (bw + 4);
         let by: Int = ry + rh - 12 - bh;
         let col: Int = if (i % 3) == 0 { acc } else if (i % 3) == 1 { info } else { ok_c };
-        fr_rrect_fill(s, bx, ry + 12, bw, rh - 24, 3, card2);
-        fr_rrect_fill(s, bx, by, bw, bh, 3, col);
+        ui_n_rrect_fill(s, bx, ry + 12, bw, rh - 24, 2, card2);
+        ui_n_rrect_fill(s, bx, by, bw, bh, 2, col);
         i = i + 1;
     }
 }
 
-fn fr_paint_desc_card(s: FrSurf, lx: Int, ly: Int, lw: Int, lh: Int, role: Int) {
-    let ns: UiNSurf = UiNSurf { cw: s.cw, w: s.w, h: s.h, fmt: s.fmt };
+fn fr_paint_desc_card(s: UiNSurf, lx: Int, ly: Int, lw: Int, lh: Int, role: Int) {
     let fg: Int = ui_n_pal(s.cw, 4);
     let mut_c: Int = ui_n_pal(s.cw, 5);
     let acc: Int = ui_n_pal(s.cw, 6);
-    ui_n_card(ns, lx, ly, lw, lh, 8);
-    let lpos: Int = ((lx + 10) << 32) | ((ly + 10) & 4294967295);
-    let lsz: Int = ((lw - 20) << 32) | ((lh - 20) & 4294967295);
-    fr_text_clip(s, lpos, lsz, lx + 14, ly + 14, fr_role_title(role), acc);
-    fr_tab_bar_ind(s, lx + 14, ly + 26, lw - 28, 2, true);
-    fr_text_clip(s, lpos, lsz, lx + 14, ly + 38, fr_role_oot(role), fg);
-    fr_text_clip(s, lpos, lsz, lx + 14, ly + 54, fr_role_desc(role), mut_c);
-    fr_text_clip(s, lpos, lsz, lx + 14, ly + 74, "Role:", mut_c);
-    let _rx: Int = fr_draw_int(s, lpos, lsz, lx + 50, ly + 74, role, acc);
+    ui_n_card(s, lx, ly, lw, lh, 2);
+    let lpos: Int = ((lx + 8) << 32) | ((ly + 8) & 4294967295);
+    let lsz: Int = ((lw - 16) << 32) | ((lh - 16) & 4294967295);
+    fr_text_clip(s, lpos, lsz, lx + 12, ly + 12, fr_role_title(role), acc);
+    ui_n_tab_bar_ind(s, lx + 12, ly + 24, lw - 24, 2, true);
+    fr_text_clip(s, lpos, lsz, lx + 12, ly + 36, fr_role_oot(role), fg);
+    fr_text_clip(s, lpos, lsz, lx + 12, ly + 52, fr_role_desc(role), mut_c);
+    fr_text_clip(s, lpos, lsz, lx + 12, ly + 72, "Role:", mut_c);
+    let _rx: Int = fr_draw_int(s, lpos, lsz, lx + 48, ly + 72, role, acc);
     if lh >= 120 {
-        fr_text_clip(s, lpos, lsz, lx + 14, ly + 92, "Caps: ZERO-ALLOC VMO", fg);
-        let vx: Int = fr_draw_int(s, lpos, lsz, lx + 14, ly + 108, s.w, mut_c);
-        fr_text_clip(s, lpos, lsz, vx + 2, ly + 108, "x", mut_c);
-        let _vy: Int = fr_draw_int(s, lpos, lsz, vx + 10, ly + 108, s.h, mut_c);
+        fr_text_clip(s, lpos, lsz, lx + 12, ly + 90, "Caps: ZERO-ALLOC VMO", fg);
+        let vx: Int = fr_draw_int(s, lpos, lsz, lx + 12, ly + 106, s.w, mut_c);
+        fr_text_clip(s, lpos, lsz, vx + 2, ly + 106, "x", mut_c);
+        let _vy: Int = fr_draw_int(s, lpos, lsz, vx + 10, ly + 106, s.h, mut_c);
     }
 }
 
-pub fn fr_paint_generic(s: FrSurf, st: Int, w: Int, h: Int, role: Int) {
-    let ns: UiNSurf = UiNSurf { cw: s.cw, w: s.w, h: s.h, fmt: s.fmt };
+pub fn fr_paint_generic(s: UiNSurf, st: Int, w: Int, h: Int, role: Int) {
     let fg: Int = ui_n_pal(s.cw, 4);
     let bg: Int = ui_n_pal(s.cw, 0);
     let acc: Int = ui_n_pal(s.cw, 6);
     let mx: Int = ooda_sys_rd64(s.cw, CW_HVR_X);
     let my: Int = ooda_sys_rd64(s.cw, CW_HVR_Y);
-    let _hb: Int = ui_n_headerbar(ns, 0, (w << 32) | 36, 90, 56);
-    fr_text_clip(s, 0, (w << 32) | 36, 16, 14, fr_role_title(role), fg);
-    fr_text_clip(s, 0, (w << 32) | 36, w - 58, 14, ".OOT", acc);
-    let top: Int = 44;
+    fr_header_draw(s, st, w, fr_role_title(role), ".OOT");
+    let top: Int = 28;
     let narrow: Bool = w <= 480;
-    let bw: Int = w - 24;
-    let bh: Int = h - top - 12;
+    let bw: Int = w - 16;
+    let bh: Int = h - top - 8;
     let lw: Int = if narrow { bw } else { bw * 38 / 100 };
-    let lh: Int = if narrow { 132 } else { bh };
-    let rx: Int = if narrow { 12 } else { 12 + lw + 10 };
-    let ry: Int = if narrow { top + 142 } else { top };
-    let rw: Int = if narrow { bw } else { w - 12 - rx };
-    let rh: Int = if narrow { h - 12 - ry } else { bh };
-    fr_paint_desc_card(s, 12, top, lw, lh, role);
-    ui_n_card(ns, rx, ry, rw, rh, 8);
-    let rpos: Int = ((rx + 10) << 32) | ((ry + 10) & 4294967295);
-    let rsz: Int = ((rw - 20) << 32) | ((rh - 20) & 4294967295);
-    fr_text_clip(s, rpos, rsz, rx + 14, ry + 14, "LIVE .OOT STAGE", acc);
-    let stage_h: Int = rh - 82;
-    if stage_h > 44 { fr_paint_stage_bars(s, rx + 8, ry + 28, rw - 16, stage_h, role); }
-    let btn_w: Int = (rw - 38) / 2;
+    let lh: Int = if narrow { 126 } else { bh };
+    let rx: Int = if narrow { 8 } else { 8 + lw + 8 };
+    let ry: Int = if narrow { top + 134 } else { top };
+    let rw: Int = if narrow { bw } else { w - 8 - rx };
+    let rh: Int = if narrow { h - 8 - ry } else { bh };
+    fr_paint_desc_card(s, 8, top, lw, lh, role);
+    ui_n_card(s, rx, ry, rw, rh, 2);
+    let rpos: Int = ((rx + 8) << 32) | ((ry + 8) & 4294967295);
+    let rsz: Int = ((rw - 16) << 32) | ((rh - 16) & 4294967295);
+    fr_text_clip(s, rpos, rsz, rx + 12, ry + 12, "LIVE .OOT STAGE", acc);
+    let stage_h: Int = rh - 76;
+    if stage_h > 44 { fr_paint_stage_bars(s, rx + 6, ry + 26, rw - 12, stage_h, role); }
+    let btn_w: Int = (rw - 30) / 2;
     if btn_w > 32 && rh > 64 {
-        let by: Int = ry + rh - 42;
+        let by: Int = ry + rh - 38;
         let prs: Int = if ooda_sys_rd64(st, ST_PRESS_TTL) > 0 { 1 } else { 0 };
-        let hover0: Int = if mx >= rx + 14 && mx < rx + 14 + btn_w && my >= by && my < by + 28 { 16 } else { 0 };
-        let hover1: Int = if mx >= rx + 24 + btn_w && mx < rx + 24 + btn_w * 2 && my >= by && my < by + 28 {
+        let hover0: Int = if mx >= rx + 10 && mx < rx + 10 + btn_w && my >= by && my < by + 28 { 16 } else { 0 };
+        let hover1: Int = if mx >= rx + 20 + btn_w && mx < rx + 20 + btn_w * 2 && my >= by && my < by + 28 {
             16 } else { 0 };
-        let b0y: Int = ui_n_btn_var(ns, ((rx + 14) << 32) | (by & 4294967295), (btn_w << 32) | 28, 1, hover0 | prs);
-        let b1y: Int = ui_n_btn_var(ns, ((rx + 24 + btn_w) << 32) | (by & 4294967295),
+        let b0y: Int = ui_n_btn_var(s, ((rx + 10) << 32) | (by & 4294967295), (btn_w << 32) | 28, 1, hover0 | prs);
+        let b1y: Int = ui_n_btn_var(s, ((rx + 20 + btn_w) << 32) | (by & 4294967295),
             (btn_w << 32) | 28, 0, hover1);
-        fr_text_clip(s, rpos, rsz, rx + 14 + (btn_w - 42) / 2, b0y + 10, "Refresh", bg);
-        fr_text_clip(s, rpos, rsz, rx + 24 + btn_w + (btn_w - 42) / 2, b1y + 10, "Inspect", fg);
+        fr_text_clip(s, rpos, rsz, rx + 10 + (btn_w - 42) / 2, b0y + 10, "Refresh", bg);
+        fr_text_clip(s, rpos, rsz, rx + 20 + btn_w + (btn_w - 42) / 2, b1y + 10, "Inspect", fg);
     }
 }

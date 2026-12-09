@@ -1,11 +1,18 @@
 // # ooda-frame Native Files View (Zero-Alloc VMO)
 //
-// Descriptor: OOCARD1 name=files role=7 layout=tile tagline=OOVFS Browser /users/operator
-// Setup: Pure --target x86_64-openooda --forbid-recursion; ooda-standard/core/app/ui/native/widgets.oo.
+// Logline: Flat Omarchy OOVFS browser with sidebar places, file list, and Up/Open footer.
+// Setup: Pure --target x86_64-openooda --forbid-recursion; ooda-standard/core/app/ui/native/{proto,surf,kit,widgets}.oo.
+// Beats:
+//   1. Renders slim 24px headerbar with Min/Max/Float-Tile/Close and dense sidebar + list cards.
+//   2. Uses ui_n_sidebar_row, ui_n_list_row, ui_n_badge, and ui_n_btn_var with hover highlights.
 
+import "ooda-standard/core/app/ui/native/proto.oo";
+import "ooda-standard/core/app/ui/native/surf.oo";
+import "ooda-standard/core/app/ui/native/kit.oo";
 import "ooda-standard/core/app/ui/native/widgets.oo";
 import "core/native/proto.oo";
 import "core/native/text.oo";
+import "core/native/fx.oo";
 
 fn fr_files_place(idx: Int) -> String {
     if idx == 0 { return "Home"; }
@@ -58,48 +65,48 @@ fn fr_files_entry(dir: Int, row: Int, field: Int) -> String {
 }
 
 pub fn fr_files_hit(w: Int, h: Int, mx: Int, my: Int) -> Int {
-    let sb_w: Int = if w <= 480 { 112 } else { 156 };
+    let sb_w: Int = if w <= 480 { 108 } else { 148 };
     let mut pi: Int = 0;
     while pi < 5 {
-        let ry: Int = 56 + pi * 34;
-        if mx >= 18 && mx < 6 + sb_w && my >= ry && my < ry + 30 { return pi; }
+        let ry: Int = 34 + pi * 32;
+        if mx >= 12 && mx < 4 + sb_w && my >= ry && my < ry + 28 { return pi; }
         pi = pi + 1;
     }
-    let rx: Int = 12 + sb_w + 10;
-    let rw: Int = w - 12 - rx;
+    let rx: Int = 8 + sb_w + 8;
+    let rw: Int = w - 8 - rx;
     let mut ri: Int = 0;
     while ri < 6 {
-        let ly: Int = 78 + ri * 32;
-        if ly + 30 < h - 48 && mx >= rx + 6 && mx < rx + rw - 6 && my >= ly && my < ly + 30 {
+        let ly: Int = 54 + ri * 30;
+        if ly + 28 < h - 42 && mx >= rx + 6 && mx < rx + rw - 6 && my >= ly && my < ly + 28 {
             return 10 + ri;
         }
         ri = ri + 1;
     }
-    if mx >= w - 92 && mx < w - 16 && my >= h - 42 && my < h - 14 { return 20; }
-    if mx >= w - 178 && mx < w - 100 && my >= h - 42 && my < h - 14 { return 21; }
+    if mx >= w - 88 && mx < w - 12 && my >= h - 36 && my < h - 10 { return 20; }
+    if mx >= w - 172 && mx < w - 96 && my >= h - 36 && my < h - 10 { return 21; }
     return 0 - 1;
 }
 
-fn fr_paint_files_sb(s: FrSurf, ns: UiNSurf, dir: Int, sb_w: Int, sh: Int, mx: Int, my: Int) {
+fn fr_paint_files_sb(s: UiNSurf, dir: Int, sb_w: Int, sh: Int, mx: Int, my: Int) {
     let fg: Int = ui_n_pal(s.cw, 4);
     let mut_c: Int = ui_n_pal(s.cw, 5);
-    ui_n_card(ns, 12, 46, sb_w, sh, 8);
-    let spos: Int = (16 << 32) | 50;
-    let ssz: Int = ((sb_w - 8) << 32) | (sh - 8);
+    ui_n_card(s, 8, 28, sb_w, sh, 2);
+    let spos: Int = (10 << 32) | 32;
+    let ssz: Int = ((sb_w - 6) << 32) | (sh - 6);
     let mut i: Int = 0;
     while i < 5 {
-        let ry: Int = 56 + i * 34;
-        if ry + 30 < 46 + sh {
-            let hover: Bool = mx >= 18 && mx < 6 + sb_w && my >= ry && my < ry + 30;
-            let tx: Int = ui_n_sidebar_row(ns, (18 << 32) | (ry & 4294967295), ((sb_w - 12) << 32) | 30,
+        let ry: Int = 34 + i * 32;
+        if ry + 28 < 28 + sh {
+            let hover: Bool = mx >= 12 && mx < 4 + sb_w && my >= ry && my < ry + 28;
+            let tx: Int = ui_n_sidebar_row(s, (12 << 32) | (ry & 4294967295), ((sb_w - 8) << 32) | 28,
                 i == dir, hover);
-            fr_text_clip(s, spos, ssz, tx, ry + 11, fr_files_place(i), if i == dir { fg } else { mut_c });
+            fr_text_clip(s, spos, ssz, tx, ry + 10, fr_files_place(i), if i == dir { fg } else { mut_c });
         }
         i = i + 1;
     }
 }
 
-fn fr_paint_files_list(s: FrSurf, ns: UiNSurf, st: Int, rx: Int, rw: Int, sh: Int, mx: Int, my: Int) {
+fn fr_paint_files_list(s: UiNSurf, st: Int, rx: Int, rw: Int, sh: Int, mx: Int, my: Int) {
     let fg: Int = ui_n_pal(s.cw, 4);
     let mut_c: Int = ui_n_pal(s.cw, 5);
     let acc: Int = ui_n_pal(s.cw, 6);
@@ -107,65 +114,61 @@ fn fr_paint_files_list(s: FrSurf, ns: UiNSurf, st: Int, rx: Int, rw: Int, sh: In
     let sel: Int = ooda_sys_rd64(st, ST_FS_SEL) % 6;
     let depth: Int = ooda_sys_rd64(st, ST_FS_DEPTH);
     if depth > 0 {
-        ui_n_empty_state(ns, (rx << 32) | 46, (rw << 32) | sh, 40);
-        fr_text_clip(s, (rx << 32) | 46, (rw << 32) | sh, rx + rw / 2 - 48, 46 + sh - 32, "Empty Directory", mut_c);
+        ui_n_empty_state(s, (rx << 32) | 28, (rw << 32) | sh, 36);
+        fr_text_clip(s, (rx << 32) | 28, (rw << 32) | sh, rx + rw / 2 - 48, 28 + sh - 28, "Empty Directory", mut_c);
         return;
     }
-    ui_n_card(ns, rx, 46, rw, sh, 8);
-    let rpos: Int = ((rx + 8) << 32) | 50;
-    let rsz: Int = ((rw - 16) << 32) | (sh - 8);
-    fr_text_clip(s, rpos, rsz, rx + 16, 56, "NAME", mut_c);
-    fr_text_clip(s, rpos, rsz, rx + rw - 118, 56, "KIND", mut_c);
-    fr_text_clip(s, rpos, rsz, rx + rw - 54, 56, "SIZE", mut_c);
+    ui_n_card(s, rx, 28, rw, sh, 2);
+    let rpos: Int = ((rx + 6) << 32) | 32;
+    let rsz: Int = ((rw - 12) << 32) | (sh - 6);
+    fr_text_clip(s, rpos, rsz, rx + 12, 36, "NAME", mut_c);
+    fr_text_clip(s, rpos, rsz, rx + rw - 114, 36, "KIND", mut_c);
+    fr_text_clip(s, rpos, rsz, rx + rw - 50, 36, "SIZE", mut_c);
     let mut ri: Int = 0;
     while ri < 6 {
-        let ly: Int = 78 + ri * 32;
-        if ly + 30 < 46 + sh {
-            let hover: Bool = mx >= rx + 6 && mx < rx + rw - 6 && my >= ly && my < ly + 30;
-            ui_n_list_row(ns, ((rx + 6) << 32) | (ly & 4294967295), ((rw - 12) << 32) | 30, ri, hover, ri == sel);
+        let ly: Int = 54 + ri * 30;
+        if ly + 28 < 28 + sh {
+            let hover: Bool = mx >= rx + 6 && mx < rx + rw - 6 && my >= ly && my < ly + 28;
+            ui_n_list_row(s, ((rx + 6) << 32) | (ly & 4294967295), ((rw - 12) << 32) | 28, ri, hover, ri == sel);
             let nm: String = fr_files_entry(dir, ri, 0);
             let kd: String = fr_files_entry(dir, ri, 1);
             let sz: String = fr_files_entry(dir, ri, 2);
-            fr_text_clip(s, rpos, rsz, rx + 16, ly + 11, nm, if ri == sel { acc } else { fg });
+            fr_text_clip(s, rpos, rsz, rx + 14, ly + 10, nm, if ri == sel { acc } else { fg });
             let bv: Int = if kd == "DIR" { 1 } else if kd == "OOT" { 3 } else { 0 };
-            ui_n_badge(ns, ((rx + rw - 120) << 32) | ((ly + 6) & 4294967295), (34 << 32) | 18, bv);
-            fr_text_clip(s, rpos, rsz, rx + rw - 112, ly + 11, kd, fg);
-            fr_text_clip(s, rpos, rsz, rx + rw - 54, ly + 11, sz, mut_c);
+            ui_n_badge(s, ((rx + rw - 116) << 32) | ((ly + 5) & 4294967295), (34 << 32) | 18, bv);
+            fr_text_clip(s, rpos, rsz, rx + rw - 108, ly + 10, kd, fg);
+            fr_text_clip(s, rpos, rsz, rx + rw - 50, ly + 10, sz, mut_c);
         }
         ri = ri + 1;
     }
 }
 
-pub fn fr_paint_files(s: FrSurf, st: Int, w: Int, h: Int) {
-    let ns: UiNSurf = UiNSurf { cw: s.cw, w: s.w, h: s.h, fmt: s.fmt };
+pub fn fr_paint_files(s: UiNSurf, st: Int, w: Int, h: Int) {
     let bg: Int = ui_n_pal(s.cw, 0);
     let fg: Int = ui_n_pal(s.cw, 4);
     let mut_c: Int = ui_n_pal(s.cw, 5);
-    let acc: Int = ui_n_pal(s.cw, 6);
     let mx: Int = ooda_sys_rd64(s.cw, CW_HVR_X);
     let my: Int = ooda_sys_rd64(s.cw, CW_HVR_Y);
     let dir: Int = ooda_sys_rd64(st, ST_FS_DIR) % 5;
     let sel: Int = ooda_sys_rd64(st, ST_FS_SEL) % 6;
     let depth: Int = ooda_sys_rd64(st, ST_FS_DEPTH);
-    let _hb: Int = ui_n_headerbar(ns, 0, (w << 32) | 38, 120, 72);
-    fr_text_clip(s, 0, (w << 32) | 38, 16, 14, fr_files_cwd(dir, depth), fg);
-    fr_text_clip(s, 0, (w << 32) | 38, w - 70, 14, "OOVFS", acc);
-    let sb_w: Int = if w <= 480 { 112 } else { 156 };
-    let rx: Int = 12 + sb_w + 10;
-    let rw: Int = w - 12 - rx;
-    let sh: Int = h - 102;
-    fr_paint_files_sb(s, ns, dir, sb_w, sh, mx, my);
-    fr_paint_files_list(s, ns, st, rx, rw, sh, mx, my);
-    ui_n_card(ns, 12, h - 48, w - 24, 36, 8);
-    let fpos: Int = (20 << 32) | ((h - 44) & 4294967295);
-    let fsz: Int = ((w - 208) << 32) | 28;
+    fr_header_draw(s, st, w, fr_files_cwd(dir, depth), "OOVFS");
+    let sb_w: Int = if w <= 480 { 108 } else { 148 };
+    let rx: Int = 8 + sb_w + 8;
+    let rw: Int = w - 8 - rx;
+    let sh: Int = h - 78;
+    fr_paint_files_sb(s, dir, sb_w, sh, mx, my);
+    fr_paint_files_list(s, st, rx, rw, sh, mx, my);
+    ui_n_card(s, 8, h - 42, w - 16, 34, 2);
+    let fpos: Int = (14 << 32) | ((h - 38) & 4294967295);
+    let fsz: Int = ((w - 200) << 32) | 26;
     let sel_nm: String = if depth > 0 { "(empty)" } else { fr_files_entry(dir, sel, 0) };
-    fr_text_clip(s, fpos, fsz, 22, h - 34, sel_nm, fg);
-    fr_text_clip(s, fpos, fsz, 168, h - 34, if depth > 0 { "0 items" } else { fr_files_entry(dir, sel, 2) }, mut_c);
-    let h_up: Int = if mx >= w - 178 && mx < w - 100 && my >= h - 42 && my < h - 14 { 16 } else { 0 };
-    let h_op: Int = if mx >= w - 92 && mx < w - 16 && my >= h - 42 && my < h - 14 { 16 } else { 0 };
-    let b_up: Int = ui_n_btn_var(ns, ((w - 178) << 32) | ((h - 42) & 4294967295), (72 << 32) | 28, 0, h_up);
-    let b_op: Int = ui_n_btn_var(ns, ((w - 92) << 32) | ((h - 42) & 4294967295), (74 << 32) | 28, 1, h_op);
-    fr_text_clip(s, 0, (w << 32) | (h & 4294967295), w - 154, b_up + 10, "Up", fg);
-    fr_text_clip(s, 0, (w << 32) | (h & 4294967295), w - 68, b_op + 10, "Open", bg);
+    fr_text_clip(s, fpos, fsz, 16, h - 28, sel_nm, fg);
+    fr_text_clip(s, fpos, fsz, 156, h - 28, if depth > 0 { "0 items" } else { fr_files_entry(dir, sel, 2) }, mut_c);
+    let h_up: Int = if mx >= w - 172 && mx < w - 96 && my >= h - 36 && my < h - 10 { 16 } else { 0 };
+    let h_op: Int = if mx >= w - 88 && mx < w - 12 && my >= h - 36 && my < h - 10 { 16 } else { 0 };
+    let b_up: Int = ui_n_btn_var(s, ((w - 172) << 32) | ((h - 38) & 4294967295), (72 << 32) | 26, 0, h_up);
+    let b_op: Int = ui_n_btn_var(s, ((w - 88) << 32) | ((h - 38) & 4294967295), (74 << 32) | 26, 1, h_op);
+    fr_text_clip(s, 0, (w << 32) | (h & 4294967295), w - 148, b_up + 9, "Up", fg);
+    fr_text_clip(s, 0, (w << 32) | (h & 4294967295), w - 64, b_op + 9, "Open", bg);
 }

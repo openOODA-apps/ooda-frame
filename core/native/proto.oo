@@ -1,40 +1,11 @@
-// # ooda-frame Native VMO Protocol & Pixel Helpers
+// # ooda-frame Native Private State VMO Offsets
 //
-// Logline: Shared CW_* VMO offsets, state offsets, palette lookup, and clipped pixel/rect primitives.
-// Setup: Pure --target x86_64-openooda --forbid-recursion; zero heap or recursion.
+// Logline: Defines private 4 KiB state VMO offsets for all 17 native frame views and window chrome.
+// Setup: Pure --target x86_64-openooda --forbid-recursion; zero heap allocations.
 // Beats:
-//   1. Mirror CW_* mailbox and CW_PAL_BASE offsets from ooda-compositor.
-//   2. Define private 4 KiB state VMO offsets for calculator expression, result, and viewer tab/zoom.
-//   3. Provide bounds-checked fr_put_raw, fr_fill_rect, fr_rrect_fill/border, and 2x glyph helpers.
-
-import "ooda-standard/core/app/ui/term/render/font.oo";
-
-pub const NT_VMO_BASE: Int = 2199023255552;
-pub const CW_VMO_SZ: Int = 4194304;
-pub const CW_MAGIC: Int = 1330594647;
-pub const CW_W: Int = 8;
-pub const CW_H: Int = 16;
-pub const CW_FMT: Int = 24;
-pub const CW_FOCUSED: Int = 32;
-pub const CW_ALIVE: Int = 40;
-pub const CW_KEY_SEQ: Int = 48;
-pub const CW_KEY_CH: Int = 56;
-pub const CW_MODE_REQ: Int = 80;
-pub const CW_MODE_TGT: Int = 88;
-pub const CW_READY: Int = 128;
-pub const CW_FRAME_SEQ: Int = 136;
-pub const CW_PAL_BASE: Int = 256;
-pub const CW_AP_VERSION: Int = 352;
-pub const CW_AP_ROLE: Int = 360;
-pub const CW_ROLE: Int = 360;
-pub const CW_CLK_SEQ: Int = 368;
-pub const CW_CLK_X: Int = 376;
-pub const CW_CLK_Y: Int = 384;
-pub const CW_CLK_ACK: Int = 392;
-pub const CW_HVR_X: Int = 400;
-pub const CW_HVR_Y: Int = 408;
-pub const CW_HVR_BTN: Int = 416;
-pub const CW_PIX_OFF: Int = 4096;
+//   1. Core mode, calculator expression/tape/memory, and pointer hover/press transition offsets.
+//   2. Files, Settings (op 29 scratch + dark/page), Telemetry, and Notepad buffer offsets.
+//   3. Slim 24px Omarchy window chrome state (ST_WIN_MODE, ST_WIN_FLOAT, ST_HOVER_Q16).
 
 pub const ST_MODE: Int = 0;
 pub const ST_EXPR_LEN: Int = 8;
@@ -64,6 +35,7 @@ pub const ST_SET_TZ: Int = 856;
 pub const ST_SET_MOTION: Int = 864;
 pub const ST_SET_CARD: Int = 872;
 pub const ST_SET_PAGE: Int = 880;
+pub const ST_SET_DARK: Int = 888;
 pub const ST_SET_SCR: Int = 3072;
 
 pub const ST_TEL_TICK: Int = 896;
@@ -76,175 +48,7 @@ pub const ST_NP_SAVES: Int = 952;
 pub const ST_NP_BUF: Int = 1024;
 pub const ST_NP_MAX: Int = 1024;
 
-pub type FrSurf = struct {
-    cw: Int,
-    w: Int,
-    h: Int,
-    fmt: Int
-};
-
-pub fn fr_pack(fmt: Int, rgb: Int) -> Int {
-    if fmt == 0 {
-        return ((rgb & 255) << 16) | (rgb & 65280) | ((rgb >> 16) & 255);
-    }
-    return rgb & 16777215;
-}
-
-pub fn fr_pal(cw: Int, slot: Int) -> Int {
-    if slot < 0 || slot >= 11 { return 15790320; }
-    let v: Int = ooda_sys_rd64(cw, CW_PAL_BASE + slot * 8);
-    if v == 0 && slot != 0 { return 15790320; }
-    return v & 16777215;
-}
-
-pub fn fr_pal_checksum(cw: Int) -> Int {
-    let mut acc: Int = 0;
-    let mut i: Int = 0;
-    while i < 11 {
-        acc = (acc * 131) ^ (ooda_sys_rd64(cw, CW_PAL_BASE + i * 8) & 16777215);
-        i = i + 1;
-    }
-    return acc;
-}
-
-pub fn fr_put_raw(s: FrSurf, x: Int, y: Int, packed: Int) {
-    if x < 0 || y < 0 || x >= s.w || y >= s.h { return; }
-    let _w: Int = ooda_sys_wr32(s.cw, CW_PIX_OFF + (y * s.w + x) * 4, packed);
-}
-
-pub fn fr_fill_rect(s: FrSurf, x: Int, y: Int, rw: Int, rh: Int, rgb: Int) {
-    let mut x0: Int = if x < 0 { 0 } else { x };
-    let mut y0: Int = if y < 0 { 0 } else { y };
-    let mut x1: Int = x + rw;
-    let mut y1: Int = y + rh;
-    if x1 > s.w { x1 = s.w; }
-    if y1 > s.h { y1 = s.h; }
-    if x1 <= x0 || y1 <= y0 { return; }
-    let pk: Int = fr_pack(s.fmt, rgb);
-    let mut cy: Int = y0;
-    while cy < y1 {
-        let row_off: Int = CW_PIX_OFF + cy * s.w * 4;
-        let mut cx: Int = x0;
-        while cx < x1 {
-            let _p: Int = ooda_sys_wr32(s.cw, row_off + cx * 4, pk);
-            cx = cx + 1;
-        }
-        cy = cy + 1;
-    }
-}
-
-pub fn fr_draw_border(s: FrSurf, x: Int, y: Int, rw: Int, rh: Int, rgb: Int) {
-    fr_fill_rect(s, x, y, rw, 1, rgb);
-    fr_fill_rect(s, x, y + rh - 1, rw, 1, rgb);
-    fr_fill_rect(s, x, y, 1, rh, rgb);
-    fr_fill_rect(s, x + rw - 1, y, 1, rh, rgb);
-}
-
-pub fn fr_rrect_inset(k: Int, r: Int) -> Int {
-    if k < 0 || k >= r { return 0; }
-    let oy: Int = 2 * (r - 1 - k) + 1;
-    let lim: Int = 4 * r * r - oy * oy;
-    let mut ox: Int = r - 1;
-    while ox >= 0 && (2 * ox + 1) * (2 * ox + 1) > lim {
-        ox = ox - 1;
-    }
-    return if ox < 0 { r } else { r - 1 - ox };
-}
-
-pub fn fr_rrect_fill(s: FrSurf, x: Int, y: Int, rw: Int, rh: Int, rad: Int, rgb: Int) {
-    if rw <= 0 || rh <= 0 { return; }
-    let mut r: Int = if rad < 0 { 0 } else { rad };
-    if r * 2 > rw { r = rw / 2; }
-    if r * 2 > rh { r = rh / 2; }
-    if r <= 0 {
-        fr_fill_rect(s, x, y, rw, rh, rgb);
-        return;
-    }
-    fr_fill_rect(s, x, y + r, rw, rh - 2 * r, rgb);
-    let mut k: Int = 0;
-    while k < r {
-        let ins: Int = fr_rrect_inset(k, r);
-        let span: Int = rw - 2 * ins;
-        if span > 0 {
-            fr_fill_rect(s, x + ins, y + k, span, 1, rgb);
-            fr_fill_rect(s, x + ins, y + rh - 1 - k, span, 1, rgb);
-        }
-        k = k + 1;
-    }
-}
-
-pub fn fr_rrect_border(s: FrSurf, x: Int, y: Int, rw: Int, rh: Int, rad: Int, rgb: Int) {
-    if rw <= 1 || rh <= 1 { return; }
-    let mut r: Int = if rad < 0 { 0 } else { rad };
-    if r * 2 > rw { r = rw / 2; }
-    if r * 2 > rh { r = rh / 2; }
-    if r <= 0 {
-        fr_draw_border(s, x, y, rw, rh, rgb);
-        return;
-    }
-    fr_fill_rect(s, x, y + r, 1, rh - 2 * r, rgb);
-    fr_fill_rect(s, x + rw - 1, y + r, 1, rh - 2 * r, rgb);
-    let i0: Int = fr_rrect_inset(0, r);
-    if rw - 2 * i0 > 0 {
-        fr_fill_rect(s, x + i0, y, rw - 2 * i0, 1, rgb);
-        fr_fill_rect(s, x + i0, y + rh - 1, rw - 2 * i0, 1, rgb);
-    }
-    let mut k: Int = 1;
-    while k < r {
-        let ins: Int = fr_rrect_inset(k, r);
-        let pins: Int = fr_rrect_inset(k - 1, r);
-        let edge_w: Int = if pins > ins + 1 { pins - ins } else { 1 };
-        fr_fill_rect(s, x + ins, y + k, edge_w, 1, rgb);
-        fr_fill_rect(s, x + rw - ins - edge_w, y + k, edge_w, 1, rgb);
-        fr_fill_rect(s, x + ins, y + rh - 1 - k, edge_w, 1, rgb);
-        fr_fill_rect(s, x + rw - ins - edge_w, y + rh - 1 - k, edge_w, 1, rgb);
-        k = k + 1;
-    }
-}
-
-pub fn fr_glyph_2x(s: FrSurf, cpos: Int, csz: Int, x: Int, y: Int, ch: Int, rgb: Int) {
-    let cx0: Int = cpos >> 32;
-    let cy0: Int = cpos & 4294967295;
-    let cx1: Int = cx0 + (csz >> 32);
-    let cy1: Int = cy0 + (csz & 4294967295);
-    let g: Int = font_glyph_value(ch);
-    let pk: Int = fr_pack(s.fmt, rgb);
-    let mut c: Int = 0;
-    while c < 5 {
-        let mut r: Int = 0;
-        while r < 7 {
-            if ((g >> (c * 8 + r)) & 1) != 0 {
-                let px: Int = x + c * 2;
-                let py: Int = y + r * 2;
-                if px >= cx0 && px < cx1 && py >= cy0 && py < cy1 { fr_put_raw(s, px, py, pk); }
-                if px + 1 >= cx0 && px + 1 < cx1 && py >= cy0 && py < cy1 { fr_put_raw(s, px + 1, py, pk); }
-                if px >= cx0 && px < cx1 && py + 1 >= cy0 && py + 1 < cy1 { fr_put_raw(s, px, py + 1, pk); }
-                if px + 1 >= cx0 && px + 1 < cx1 && py + 1 >= cy0 && py + 1 < cy1 { fr_put_raw(s, px + 1, py + 1, pk); }
-            }
-            r = r + 1;
-        }
-        c = c + 1;
-    }
-}
-
-pub fn fr_draw_int_2x(s: FrSurf, cpos: Int, csz: Int, x: Int, y: Int, val: Int, rgb: Int) -> Int {
-    let mut xx: Int = x;
-    let mut v: Int = val;
-    if v < 0 {
-        fr_glyph_2x(s, cpos, csz, xx, y, 45, rgb);
-        xx = xx + 12;
-        v = 0 - v;
-    }
-    if v == 0 {
-        fr_glyph_2x(s, cpos, csz, xx, y, 48, rgb);
-        return xx + 12;
-    }
-    let mut div: Int = 1;
-    while v / div >= 10 { div = div * 10; }
-    while div > 0 {
-        fr_glyph_2x(s, cpos, csz, xx, y, 48 + ((v / div) % 10), rgb);
-        xx = xx + 12;
-        div = div / 10;
-    }
-    return xx;
-}
+pub const ST_WIN_MODE: Int = 960;
+pub const ST_WIN_FLOAT: Int = 968;
+pub const ST_HOVER_Q16: Int = 976;
+pub const ST_TRANS_Q16: Int = 984;

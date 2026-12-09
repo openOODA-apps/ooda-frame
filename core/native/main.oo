@@ -3,10 +3,13 @@
 // Logline: Maps shared CW_* VMO handle 8, polls keyboard/click/resize/palette events, and paints frames.
 // Setup: Built strictly for --target x86_64-openooda --forbid-recursion; zero libc, zero heap leaks.
 // Beats:
-//   1. Maps cw VMO handle 8 and creates a private 4 KiB state VMO seeded from CW_AP_ROLE.
-//   2. Polls CW_KEY_SEQ, CW_CLK_SEQ, (CW_W, CW_H, CW_FMT), and CW_PAL_BASE checksum cleanly.
-//   3. Repaints on any event or live theme change and unmaps/drops capabilities on exit.
+//   1. Maps cw VMO handle 8 via ui_n_cw_valid and seeds private 4 KiB state VMO from CW_AP_ROLE.
+//   2. Polls CW_KEY_SEQ, ui_n_cw_click_poll, (CW_W, CW_H, CW_FMT), and ui_n_cw_pal_chk cleanly.
+//   3. Animates ST_HOVER_Q16 / ST_TRANS_Q16 smoothly and presents via ui_n_cw_present.
 
+import "ooda-standard/core/app/ui/native/proto.oo";
+import "ooda-standard/core/app/ui/native/abi.oo";
+import "ooda-standard/core/app/ui/native/anim.oo";
 import "core/native/proto.oo";
 import "core/native/fx.oo";
 import "core/native/input.oo";
@@ -25,19 +28,19 @@ fn fr_loop_step(st: Int, cw: Int, kseq: &mut Int, cseq: &mut Int) -> Int {
     if kn != *kseq {
         *kseq = kn;
         let ch: Int = ooda_sys_rd64(cw, CW_KEY_CH);
-        if ch != 0 { dirty = dirty | fr_handle_key(st, ch); }
+        if ch != 0 { dirty = dirty | fr_handle_key(st, cw, ch); }
     }
-    let cs: Int = ooda_sys_rd64(cw, CW_CLK_SEQ);
+    let cs: Int = ui_n_cw_click_poll(cw, *cseq);
     if cs != *cseq {
         let cx: Int = ooda_sys_rd64(cw, CW_CLK_X);
         let cy: Int = ooda_sys_rd64(cw, CW_CLK_Y);
         let cw_w: Int = ooda_sys_rd64(cw, CW_W);
         let cw_h: Int = ooda_sys_rd64(cw, CW_H);
         *cseq = cs;
-        let _ca: Int = ooda_sys_wr64(cw, CW_CLK_ACK, cs);
+        let _ca: Int = ui_n_cw_click_ack(cw, cs);
         dirty = dirty | fr_handle_click(st, cw, cw_w, cw_h, cx, cy);
     }
-    let pal: Int = fr_pal_checksum(cw);
+    let pal: Int = ui_n_cw_pal_chk(cw);
     if pal != ooda_sys_rd64(st, ST_PAL_CHK) {
         let _pw: Int = ooda_sys_wr64(st, ST_PAL_CHK, pal);
         dirty = 1;
@@ -54,7 +57,12 @@ fn fr_loop_step(st: Int, cw: Int, kseq: &mut Int, cseq: &mut Int) -> Int {
         else if mode >= 16 && mode <= 21 { fr_tier3_hit_bi(st, mode, cw_w, cw_h, hx, hy) }
         else { 0 - 1 };
     if hbi != ooda_sys_rd64(st, ST_HOVER_BI) {
-        let _hb: Int = ooda_sys_wr64(st, ST_HOVER_BI, hbi);
+        let _hb: Int = ooda_sys_wr64(st, ST_HOVER_BI, hbi) | ooda_sys_wr64(st, ST_HOVER_Q16, 16384);
+        dirty = 1;
+    }
+    let hq: Int = ooda_sys_rd64(st, ST_HOVER_Q16);
+    if hbi >= 0 && hq < 65536 {
+        let _hq: Int = ooda_sys_wr64(st, ST_HOVER_Q16, ui_n_anim_approach_q16(hq, 65536, 16384));
         dirty = 1;
     }
     let ttl: Int = ooda_sys_rd64(st, ST_PRESS_TTL);
@@ -79,13 +87,13 @@ pub fn main(_fr: &FsReadCap, _rn: &RandCap) -> Int {
     let cw: Int = ooda_sys_vmo_map(8, 0, 0, CW_VMO_SZ, 3);
     let st_vmo: Int = ooda_sys_vmo_create(4096, 0);
     let st: Int = if st_vmo >= 8 { ooda_sys_vmo_map(st_vmo, 0, 0, 4096, 3) } else { 0 - 1 };
-    if cw >= NT_VMO_BASE && st >= NT_VMO_BASE && ooda_sys_rd64(cw, 0) == CW_MAGIC {
+    if ui_n_cw_valid(cw) && st >= CW_VMO_BASE {
         let role: Int = ooda_sys_rd64(cw, CW_ROLE);
         let init_mode: Int = if role >= 0 { role } else { 0 };
         let _m: Int = ooda_sys_wr64(st, ST_MODE, init_mode);
         let _z: Int = ooda_sys_wr64(st, ST_ZOOM, 1);
         let _hv: Int = ooda_sys_wr64(st, ST_HOVER_BI, 0 - 1) | ooda_sys_wr64(st, ST_PRESS_BI, 0 - 1) |
-            ooda_sys_wr64(st, ST_PRESS_TTL, 0);
+            ooda_sys_wr64(st, ST_PRESS_TTL, 0) | ooda_sys_wr64(st, ST_SET_DARK, 1);
         fr_seed_calc(st);
         fr_seed_notepad(st);
         fr_seed_tier2(st);
@@ -106,8 +114,7 @@ pub fn main(_fr: &FsReadCap, _rn: &RandCap) -> Int {
             }
             if dirty != 0 && w > 0 && h > 0 && w <= 4096 && h <= 4096 && w * h <= 1044480 {
                 fr_view_paint(st, cw, w, h, fmt);
-                let _rd: Int = ooda_sys_wr64(cw, CW_READY, 1);
-                let _fs: Int = ooda_sys_wr64(cw, CW_FRAME_SEQ, ooda_sys_rd64(cw, CW_FRAME_SEQ) + 1);
+                let _pr: Int = ui_n_cw_present(cw, ooda_sys_rd64(cw, CW_FRAME_SEQ) + 1);
                 if ooda_sys_rd64(st, ST_PRESS_TTL) > 0 {
                     let _nw2: Int = ooda_sys_notify_wait(0, 0, 16000);
                 }
@@ -116,8 +123,8 @@ pub fn main(_fr: &FsReadCap, _rn: &RandCap) -> Int {
             }
         }
     }
-    if st >= NT_VMO_BASE { let _u1: Int = ooda_sys_vmo_unmap(st, 4096); }
-    if cw >= NT_VMO_BASE { let _u2: Int = ooda_sys_vmo_unmap(cw, CW_VMO_SZ); }
+    if st >= CW_VMO_BASE { let _u1: Int = ooda_sys_vmo_unmap(st, 4096); }
+    if cw >= CW_VMO_BASE { let _u2: Int = ooda_sys_vmo_unmap(cw, CW_VMO_SZ); }
     if st_vmo >= 8 { let _d1: Int = ooda_sys_cap_drop(st_vmo); }
     return 0;
 }

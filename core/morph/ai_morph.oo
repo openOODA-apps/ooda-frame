@@ -12,7 +12,8 @@ import "core/patch/delta.oo";
 
 pub fn morph_build_prompt(doc: FrameDoc, intent: String) -> String {
     return "Morph this .oot Frame using ONLY ~title/~theme/~layout/+pane/~pane/-pane ops.\n" +
-        "Allowed layouts: single,split_h,split_v,grid. Allowed kinds: terminal,table,chart,image,gpu,audio,controls,calc,2d,3d.\n" +
+        "Allowed layouts: single,split_h,split_v,grid. " +
+        "Allowed kinds: terminal,table,chart,image,gpu,audio,controls,calc,2d,3d.\n" +
         "Current:\n" + frame_serialize(doc) + "Request: " + intent;
 }
 
@@ -161,4 +162,18 @@ pub fn frame_morph_apply_file(
         }
     }
     return frame_morph_apply(proc, env, doc, intent);
+}
+
+pub fn pd_morph_buf(buf: String, key: Int, ch: String) -> String {
+    if key == 14 && chars_len(buf) > 0 { return str_slice(buf, 0, chars_len(buf) - 1); }
+    if key != 28 && ch != "" { return buf + ch; }
+    return buf;
+}
+
+pub fn pd_morph_apply_key(doc: FrameDoc, proc: &ProcessCap, env: &EnvCap, buf: String,
+    on: &mut Bool, key: Int) -> FrameDoc {
+    if key != 28 || buf == "" { return doc; }
+    *on = false;
+    let mr: Result[FrameDoc, String] = frame_morph_apply(proc, env, doc, buf);
+    return if mr.is_ok() { match mr { Ok(d) => d, Err(_) => doc } } else { doc };
 }

@@ -1,145 +1,148 @@
 // # ooda-frame Native System Telemetry View (Zero-Alloc VMO)
 //
-// Descriptor: OOCARD1 name=telemetry role=8 layout=tile tagline=Live CPU, Memory, OOVFS, Procs & IPC
-// Setup: Pure --target x86_64-openooda --forbid-recursion; ooda-standard/core/app/ui/native/widgets.oo.
+// Logline: Flat Omarchy telemetry dashboard for CPU cores, memory/VMO, OOVFS storage, and IPC ring.
+// Setup: Pure --target x86_64-openooda --forbid-recursion; ooda-standard/core/app/ui/native/{proto,surf,kit,widgets}.oo.
+// Beats:
+//   1. Renders slim 24px headerbar with Min/Max/Float-Tile/Close and 2x2 dense metric cards.
+//   2. Renders IPC CW_* VMO ring footer with hover-reactive Refresh button.
 
+import "ooda-standard/core/app/ui/native/proto.oo";
+import "ooda-standard/core/app/ui/native/surf.oo";
+import "ooda-standard/core/app/ui/native/kit.oo";
 import "ooda-standard/core/app/ui/native/widgets.oo";
 import "core/native/proto.oo";
 import "core/native/text.oo";
+import "core/native/fx.oo";
 
-pub fn fr_telemetry_hit(w: Int, _h: Int, mx: Int, my: Int) -> Int {
-    if mx >= w - 92 && mx < w - 12 && my >= 5 && my < 33 { return 0; }
+pub fn fr_telemetry_hit(w: Int, h: Int, mx: Int, my: Int) -> Int {
+    if mx >= w - 90 && mx < w - 14 && my >= h - 58 && my < h - 34 { return 0; }
     return 0 - 1;
 }
 
-fn fr_tel_bar(s: FrSurf, ns: UiNSurf, x: Int, y: Int, w: Int, pct: Int, col: Int) {
+fn fr_tel_bar(s: UiNSurf, x: Int, y: Int, w: Int, pct: Int, col: Int) {
     let track: Int = ui_n_pal(s.cw, 2);
     let bd: Int = ui_n_pal(s.cw, 3);
-    ui_n_rrect_fill(ns, x, y, w, 10, 5, track);
-    ui_n_rrect_border(ns, x, y, w, 10, 5, bd);
+    ui_n_rrect_fill(s, x, y, w, 10, 2, track);
+    ui_n_rrect_border(s, x, y, w, 10, 2, bd);
     let fw: Int = (w - 2) * (if pct > 100 { 100 } else if pct < 4 { 4 } else { pct }) / 100;
-    ui_n_rrect_fill(ns, x + 1, y + 1, fw, 8, 4, col);
+    ui_n_rrect_fill(s, x + 1, y + 1, fw, 8, 1, col);
 }
 
-fn fr_paint_tel_cpu(s: FrSurf, ns: UiNSurf, x: Int, y: Int, cw: Int, ch: Int, tick: Int) {
+fn fr_paint_tel_cpu(s: UiNSurf, x: Int, y: Int, cw: Int, ch: Int, tick: Int) {
     let fg: Int = ui_n_pal(s.cw, 4);
     let mut_c: Int = ui_n_pal(s.cw, 5);
     let acc: Int = ui_n_pal(s.cw, 6);
     let ok_c: Int = ui_n_pal(s.cw, 8);
-    ui_n_card(ns, x, y, cw, ch, 8);
-    let pos: Int = ((x + 10) << 32) | ((y + 8) & 4294967295);
-    let sz: Int = ((cw - 20) << 32) | ((ch - 16) & 4294967295);
-    fr_text_clip(s, pos, sz, x + 14, y + 12, "CPU CORES", acc);
-    ui_n_badge(ns, ((x + cw - 56) << 32) | ((y + 8) & 4294967295), (42 << 32) | 18, 3);
-    fr_text_clip(s, pos, sz, x + cw - 42, y + 13, "OK", fg);
+    ui_n_card(s, x, y, cw, ch, 2);
+    let pos: Int = ((x + 8) << 32) | ((y + 6) & 4294967295);
+    let sz: Int = ((cw - 16) << 32) | ((ch - 12) & 4294967295);
+    fr_text_clip(s, pos, sz, x + 12, y + 10, "CPU CORES", acc);
+    ui_n_badge(s, ((x + cw - 52) << 32) | ((y + 6) & 4294967295), (42 << 32) | 18, 3);
+    fr_text_clip(s, pos, sz, x + cw - 38, y + 11, "OK", fg);
     let mut c: Int = 0;
     while c < 4 {
-        let cy: Int = y + 34 + c * 18;
+        let cy: Int = y + 30 + c * 18;
         if cy + 12 < y + ch - 6 {
             let load: Int = ((tick * 13 + c * 29 + 31) % 62) + 18;
-            fr_text_clip(s, pos, sz, x + 14, cy + 1, "C", mut_c);
-            let _cx: Int = fr_draw_int(s, pos, sz, x + 20, cy + 1, c, mut_c);
-            fr_tel_bar(s, ns, x + 36, cy, cw - 82, load, if load > 70 { acc } else { ok_c });
-            let _px: Int = fr_draw_int(s, pos, sz, x + cw - 40, cy + 1, load, fg);
-            fr_text_clip(s, pos, sz, x + cw - 24, cy + 1, "%", mut_c);
+            fr_text_clip(s, pos, sz, x + 12, cy + 1, "C", mut_c);
+            let _cx: Int = fr_draw_int(s, pos, sz, x + 18, cy + 1, c, mut_c);
+            fr_tel_bar(s, x + 32, cy, cw - 78, load, if load > 70 { acc } else { ok_c });
+            let _px: Int = fr_draw_int(s, pos, sz, x + cw - 38, cy + 1, load, fg);
+            fr_text_clip(s, pos, sz, x + cw - 22, cy + 1, "%", mut_c);
         }
         c = c + 1;
     }
 }
 
-fn fr_paint_tel_mem(s: FrSurf, ns: UiNSurf, x: Int, y: Int, cw: Int, ch: Int, tick: Int) {
+fn fr_paint_tel_mem(s: UiNSurf, x: Int, y: Int, cw: Int, ch: Int, tick: Int) {
     let fg: Int = ui_n_pal(s.cw, 4);
     let mut_c: Int = ui_n_pal(s.cw, 5);
     let info: Int = ui_n_pal(s.cw, 7);
-    ui_n_card(ns, x, y, cw, ch, 8);
-    let pos: Int = ((x + 10) << 32) | ((y + 8) & 4294967295);
-    let sz: Int = ((cw - 20) << 32) | ((ch - 16) & 4294967295);
-    fr_text_clip(s, pos, sz, x + 14, y + 12, "MEMORY & VMO", info);
-    ui_n_badge(ns, ((x + cw - 66) << 32) | ((y + 8) & 4294967295), (52 << 32) | 18, 1);
-    fr_text_clip(s, pos, sz, x + cw - 54, y + 13, "ZERO", fg);
+    ui_n_card(s, x, y, cw, ch, 2);
+    let pos: Int = ((x + 8) << 32) | ((y + 6) & 4294967295);
+    let sz: Int = ((cw - 16) << 32) | ((ch - 12) & 4294967295);
+    fr_text_clip(s, pos, sz, x + 12, y + 10, "MEMORY & VMO", info);
+    ui_n_badge(s, ((x + cw - 62) << 32) | ((y + 6) & 4294967295), (52 << 32) | 18, 1);
+    fr_text_clip(s, pos, sz, x + cw - 50, y + 11, "ZERO", fg);
     let used: Int = 312 + ((tick * 7) % 48);
     let pct: Int = used * 100 / 1024;
-    fr_text_clip(s, pos, sz, x + 14, y + 36, "Phys:", mut_c);
-    let _ux: Int = fr_draw_int(s, pos, sz, x + 50, y + 36, used, fg);
-    fr_text_clip(s, pos, sz, x + 74, y + 36, "/ 1024 MiB", mut_c);
-    fr_tel_bar(s, ns, x + 14, y + 52, cw - 28, pct, info);
-    if ch > 82 {
-        fr_text_clip(s, pos, sz, x + 14, y + 70, "CW VMO: 4096 KiB | St: 4 KiB", fg);
-        fr_tel_bar(s, ns, x + 14, y + 86, cw - 28, 64, ui_n_pal(s.cw, 8));
+    fr_text_clip(s, pos, sz, x + 12, y + 32, "Phys:", mut_c);
+    let _ux: Int = fr_draw_int(s, pos, sz, x + 48, y + 32, used, fg);
+    fr_text_clip(s, pos, sz, x + 72, y + 32, "/ 1024 MiB", mut_c);
+    fr_tel_bar(s, x + 12, y + 48, cw - 24, pct, info);
+    if ch > 80 {
+        fr_text_clip(s, pos, sz, x + 12, y + 66, "CW VMO: 4096 KiB | St: 4 KiB", fg);
+        fr_tel_bar(s, x + 12, y + 82, cw - 24, 64, ui_n_pal(s.cw, 8));
     }
 }
 
-fn fr_paint_tel_fs(s: FrSurf, ns: UiNSurf, x: Int, y: Int, cw: Int, ch: Int, tick: Int) {
+fn fr_paint_tel_fs(s: UiNSurf, x: Int, y: Int, cw: Int, ch: Int, tick: Int) {
     let fg: Int = ui_n_pal(s.cw, 4);
     let mut_c: Int = ui_n_pal(s.cw, 5);
     let warn_c: Int = ui_n_pal(s.cw, 9);
-    ui_n_card(ns, x, y, cw, ch, 8);
-    let pos: Int = ((x + 10) << 32) | ((y + 8) & 4294967295);
-    let sz: Int = ((cw - 20) << 32) | ((ch - 16) & 4294967295);
-    fr_text_clip(s, pos, sz, x + 14, y + 12, "OOVFS STORAGE", warn_c);
-    ui_n_badge(ns, ((x + cw - 70) << 32) | ((y + 8) & 4294967295), (56 << 32) | 18, 4);
-    fr_text_clip(s, pos, sz, x + cw - 60, y + 13, "SEALED", fg);
-    fr_text_clip(s, pos, sz, x + 14, y + 36, "/system (ro)  38%", fg);
-    fr_tel_bar(s, ns, x + 14, y + 50, cw - 28, 38, ui_n_pal(s.cw, 8));
-    if ch > 82 {
+    ui_n_card(s, x, y, cw, ch, 2);
+    let pos: Int = ((x + 8) << 32) | ((y + 6) & 4294967295);
+    let sz: Int = ((cw - 16) << 32) | ((ch - 12) & 4294967295);
+    fr_text_clip(s, pos, sz, x + 12, y + 10, "OOVFS STORAGE", warn_c);
+    ui_n_badge(s, ((x + cw - 66) << 32) | ((y + 6) & 4294967295), (56 << 32) | 18, 4);
+    fr_text_clip(s, pos, sz, x + cw - 56, y + 11, "SEALED", fg);
+    fr_text_clip(s, pos, sz, x + 12, y + 32, "/system (ro)  38%", fg);
+    fr_tel_bar(s, x + 12, y + 46, cw - 24, 38, ui_n_pal(s.cw, 8));
+    if ch > 80 {
         let u_pct: Int = 44 + (tick % 9);
-        fr_text_clip(s, pos, sz, x + 14, y + 68, "/users  (rw)", mut_c);
-        fr_tel_bar(s, ns, x + 14, y + 82, cw - 28, u_pct, warn_c);
+        fr_text_clip(s, pos, sz, x + 12, y + 64, "/users  (rw)", mut_c);
+        fr_tel_bar(s, x + 12, y + 78, cw - 24, u_pct, warn_c);
     }
 }
 
-fn fr_paint_tel_procs(s: FrSurf, ns: UiNSurf, x: Int, y: Int, cw: Int, ch: Int) {
+fn fr_paint_tel_procs(s: UiNSurf, x: Int, y: Int, cw: Int, ch: Int) {
     let fg: Int = ui_n_pal(s.cw, 4);
     let acc: Int = ui_n_pal(s.cw, 6);
-    ui_n_card(ns, x, y, cw, ch, 8);
-    let pos: Int = ((x + 10) << 32) | ((y + 8) & 4294967295);
-    let sz: Int = ((cw - 20) << 32) | ((ch - 16) & 4294967295);
-    fr_text_clip(s, pos, sz, x + 14, y + 12, "PROCESSES", acc);
+    ui_n_card(s, x, y, cw, ch, 2);
+    let pos: Int = ((x + 8) << 32) | ((y + 6) & 4294967295);
+    let sz: Int = ((cw - 16) << 32) | ((ch - 12) & 4294967295);
+    fr_text_clip(s, pos, sz, x + 12, y + 10, "PROCESSES", acc);
     let mut pi: Int = 0;
     while pi < 3 {
-        let py: Int = y + 32 + pi * 24;
+        let py: Int = y + 30 + pi * 24;
         if py + 22 < y + ch - 4 {
-            ui_n_list_row(ns, ((x + 8) << 32) | (py & 4294967295), ((cw - 16) << 32) | 22, pi, false, pi == 1);
+            ui_n_list_row(s, ((x + 8) << 32) | (py & 4294967295), ((cw - 16) << 32) | 22, pi, false, pi == 1);
             let nm: String = if pi == 0 { "ooda-compositor" } else if pi == 1 { "ooda-frame-native" }
                 else { "ooda-shell" };
             fr_text_clip(s, pos, sz, x + 16, py + 7, nm, fg);
-            fr_text_clip(s, pos, sz, x + cw - 42, py + 7, "RUN", ui_n_pal(s.cw, 8));
+            fr_text_clip(s, pos, sz, x + cw - 40, py + 7, "RUN", ui_n_pal(s.cw, 8));
         }
         pi = pi + 1;
     }
 }
 
-pub fn fr_paint_telemetry(s: FrSurf, st: Int, w: Int, h: Int) {
-    let ns: UiNSurf = UiNSurf { cw: s.cw, w: s.w, h: s.h, fmt: s.fmt };
+pub fn fr_paint_telemetry(s: UiNSurf, st: Int, w: Int, h: Int) {
     let bg: Int = ui_n_pal(s.cw, 0);
     let fg: Int = ui_n_pal(s.cw, 4);
     let acc: Int = ui_n_pal(s.cw, 6);
     let mx: Int = ooda_sys_rd64(s.cw, CW_HVR_X);
     let my: Int = ooda_sys_rd64(s.cw, CW_HVR_Y);
     let tick: Int = ooda_sys_rd64(st, ST_TEL_TICK);
-    let _hb: Int = ui_n_headerbar(ns, 0, (w << 32) | 38, 118, 0);
-    fr_text_clip(s, 0, (w << 32) | 38, 16, 14, "System Telemetry", fg);
-    let hover: Int = if mx >= w - 92 && mx < w - 12 && my >= 5 && my < 33 { 16 } else { 0 };
-    let prs: Int = if ooda_sys_rd64(st, ST_PRESS_TTL) > 0 { 1 } else { 0 };
-    let by2: Int = ui_n_btn_var(ns, ((w - 92) << 32) | 5, (80 << 32) | 28, 1, hover | prs);
-    fr_text_clip(s, 0, (w << 32) | 38, w - 74, by2 + 10, "Refresh", bg);
+    fr_header_draw(s, st, w, "System Telemetry", "60HZ");
     let ipc_h: Int = 56;
-    let grid_h: Int = h - 46 - ipc_h - 20;
-    let cw: Int = (w - 34) / 2;
-    let ch: Int = (grid_h - 10) / 2;
+    let grid_h: Int = h - 28 - ipc_h - 16;
+    let cw: Int = (w - 24) / 2;
+    let ch: Int = (grid_h - 8) / 2;
     if cw > 80 && ch > 44 {
-        fr_paint_tel_cpu(s, ns, 12, 46, cw, ch, tick);
-        fr_paint_tel_mem(s, ns, 22 + cw, 46, w - 34 - cw, ch, tick);
-        fr_paint_tel_fs(s, ns, 12, 56 + ch, cw, ch, tick);
-        fr_paint_tel_procs(s, ns, 22 + cw, 56 + ch, w - 34 - cw, ch);
+        fr_paint_tel_cpu(s, 8, 28, cw, ch, tick);
+        fr_paint_tel_mem(s, 16 + cw, 28, w - 24 - cw, ch, tick);
+        fr_paint_tel_fs(s, 8, 36 + ch, cw, ch, tick);
+        fr_paint_tel_procs(s, 16 + cw, 36 + ch, w - 24 - cw, ch);
     }
-    let iy: Int = h - ipc_h - 12;
-    ui_n_card(ns, 12, iy, w - 24, ipc_h, 8);
-    let ipos: Int = (20 << 32) | ((iy + 6) & 4294967295);
-    let isz: Int = ((w - 40) << 32) | (ipc_h - 12);
-    fr_text_clip(s, ipos, isz, 24, iy + 12, "IPC CW_* VMO RING | 60 Hz | Tick:", fg);
-    let _tx: Int = fr_draw_int(s, ipos, isz, 232, iy + 12, tick, acc);
-    ui_n_badge(ns, ((w - 82) << 32) | ((iy + 8) & 4294967295), (56 << 32) | 18, 3);
-    fr_text_clip(s, ipos, isz, w - 68, iy + 13, "SYNC", fg);
-    fr_tel_bar(s, ns, 24, iy + 34, w - 48, 42 + ((tick * 9) % 45), acc);
+    let iy: Int = h - ipc_h - 8;
+    ui_n_card(s, 8, iy, w - 16, ipc_h, 2);
+    let ipos: Int = (14 << 32) | ((iy + 6) & 4294967295);
+    let isz: Int = ((w - 28) << 32) | (ipc_h - 12);
+    fr_text_clip(s, ipos, isz, 16, iy + 12, "IPC CW_* VMO RING | Tick:", fg);
+    let _tx: Int = fr_draw_int(s, ipos, isz, 172, iy + 12, tick, acc);
+    let hover: Int = if mx >= w - 90 && mx < w - 14 && my >= iy + 6 && my < iy + 30 { 16 } else { 0 };
+    let prs: Int = if ooda_sys_rd64(st, ST_PRESS_TTL) > 0 { 1 } else { 0 };
+    let by2: Int = ui_n_btn_var(s, ((w - 90) << 32) | ((iy + 6) & 4294967295), (76 << 32) | 24, 1, hover | prs);
+    fr_text_clip(s, ipos, isz, w - 72, by2 + 8, "Refresh", bg);
+    fr_tel_bar(s, 16, iy + 36, w - 32, 42 + ((tick * 9) % 45), acc);
 }

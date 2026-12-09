@@ -121,7 +121,7 @@ pub fn frame_cli_dispatch(fs: &FsCap, fr: &FsReadCap, fw: &FsWriteCap, proc: &Pr
     }
     let sub: String = list_get(args, 0);
     if sub == "--version" || sub == "version" {
-        println("ooda-frame v0.2.0");
+        println("ooda-frame v0.9.0");
         return Ok(0);
     }
     if sub == "about" {
