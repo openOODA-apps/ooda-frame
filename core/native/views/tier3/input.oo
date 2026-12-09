@@ -1,0 +1,175 @@
+// # ooda-frame Tier-3 Native Input Handlers (Passwords, Chat, Remote, Camera, Flasher, Studio)
+//
+// Logline: Zero-alloc keyboard, click, and hover hit-testing for roles 16..21.
+// Setup: Pure --target x86_64-openooda --forbid-recursion; zero heap allocations.
+
+import "core/native/proto.oo";
+import "core/native/views/tier3/passwords.oo";
+import "core/native/views/tier3/chat.oo";
+import "core/native/views/tier3/remote.oo";
+import "core/native/views/tier3/camera.oo";
+import "core/native/views/tier3/flasher.oo";
+import "core/native/views/tier3/studio.oo";
+
+pub fn fr_seed_tier3(st: Int) {
+    let _r: Int = ooda_sys_wr64(st, ST_RM_CONN, 5) | ooda_sys_wr64(st, ST_CM_CNT, 3);
+    let _f: Int = ooda_sys_wr64(st, ST_FL_LOCK, 1) | ooda_sys_wr64(st, ST_ST_VIS, 7) |
+        ooda_sys_wr64(st, ST_ST_STROKES, 4);
+}
+
+pub fn fr_tier3_hit_bi(st: Int, mode: Int, w: Int, h: Int, mx: Int, my: Int) -> Int {
+    if mode == 16 { return fr_passwords_hit(st, w, h, mx, my); }
+    if mode == 17 { return fr_chat_hit(w, h, mx, my); }
+    if mode == 18 { return fr_remote_hit(w, h, mx, my); }
+    if mode == 19 { return fr_camera_hit(w, h, mx, my); }
+    if mode == 20 { return fr_flasher_hit(w, h, mx, my); }
+    if mode == 21 { return fr_studio_hit(w, h, mx, my); }
+    return 0 - 1;
+}
+
+fn fr_chat_send(st: Int) {
+    let mlen: Int = ooda_sys_rd64(st, ST_CH_LEN);
+    if mlen <= 0 { return; }
+    let mut i: Int = 0;
+    while i < mlen && i < 64 {
+        let _w: Int = ooda_sys_wr8(st, ST_CH_LAST_BUF + i, ooda_sys_rd8(st, ST_CH_BUF + i));
+        i = i + 1;
+    }
+    let _s: Int = ooda_sys_wr64(st, ST_CH_LAST_LEN, mlen) | ooda_sys_wr64(st, ST_CH_LEN, 0) |
+        ooda_sys_wr64(st, ST_CH_SENT, ooda_sys_rd64(st, ST_CH_SENT) + 1);
+}
+
+pub fn fr_tier3_key(st: Int, mode: Int, ch: Int) -> Int {
+    if mode == 17 && ooda_sys_rd64(st, ST_CH_FOC) != 0 {
+        let mlen: Int = ooda_sys_rd64(st, ST_CH_LEN);
+        if ch == 10 || ch == 13 {
+            fr_chat_send(st);
+        } else if ch == 8 || ch == 127 {
+            if mlen > 0 { let _w: Int = ooda_sys_wr64(st, ST_CH_LEN, mlen - 1); }
+        } else if ch >= 32 && ch <= 126 && mlen < 48 {
+            let _c: Int = ooda_sys_wr8(st, ST_CH_BUF + mlen, ch);
+            let _l: Int = ooda_sys_wr64(st, ST_CH_LEN, mlen + 1);
+        }
+        return 1;
+    }
+    return 1;
+}
+
+fn fr_tier3_click_a(st: Int, mode: Int, hit: Int) -> Int {
+    if mode == 16 {
+        if hit >= 0 && hit < 4 {
+            let _c: Int = ooda_sys_wr64(st, ST_PW_CAT, hit) | ooda_sys_wr64(st, ST_PW_COPY, 0);
+            return 1;
+        }
+        if hit >= 10 && hit < 14 {
+            let _s: Int = ooda_sys_wr64(st, ST_PW_SEL, hit - 10) | ooda_sys_wr64(st, ST_PW_COPY, 0);
+            return 1;
+        }
+        let sel: Int = ooda_sys_rd64(st, ST_PW_SEL) % 4;
+        if hit == 20 {
+            let rev: Int = ooda_sys_rd64(st, ST_PW_REV);
+            let _r: Int = ooda_sys_wr64(st, ST_PW_REV, rev ^ (1 << sel));
+            return 1;
+        }
+        if hit == 21 {
+            let _cp: Int = ooda_sys_wr64(st, ST_PW_COPY, sel + 1);
+            return 1;
+        }
+        return 0;
+    }
+    if mode == 17 {
+        if hit >= 0 && hit < 3 {
+            let _r: Int = ooda_sys_wr64(st, ST_CH_ROOM, hit) | ooda_sys_wr64(st, ST_CH_FOC, 0);
+            return 1;
+        }
+        if hit == 10 {
+            let _f: Int = ooda_sys_wr64(st, ST_CH_FOC, 1);
+            return 1;
+        }
+        if hit == 11 {
+            fr_chat_send(st);
+            return 1;
+        }
+        return 0;
+    }
+    if hit >= 0 && hit < 4 {
+        let _s: Int = ooda_sys_wr64(st, ST_RM_SEL, hit);
+        return 1;
+    }
+    if hit == 10 || hit == 11 {
+        let _p: Int = ooda_sys_wr64(st, ST_RM_PROTO, hit - 10);
+        return 1;
+    }
+    if hit == 20 {
+        let sel: Int = ooda_sys_rd64(st, ST_RM_SEL) % 4;
+        let conn: Int = ooda_sys_rd64(st, ST_RM_CONN);
+        let _c: Int = ooda_sys_wr64(st, ST_RM_CONN, conn ^ (1 << sel));
+        return 1;
+    }
+    return 0;
+}
+
+fn fr_tier3_click_b(st: Int, mode: Int, hit: Int) -> Int {
+    if mode == 19 {
+        if hit == 0 {
+            let cnt: Int = ooda_sys_rd64(st, ST_CM_CNT);
+            let _c: Int = ooda_sys_wr64(st, ST_CM_CNT, cnt + 1) | ooda_sys_wr64(st, ST_CM_SEL, 0);
+            return 1;
+        }
+        if hit == 1 {
+            let rec: Int = ooda_sys_rd64(st, ST_CM_REC);
+            let _r: Int = ooda_sys_wr64(st, ST_CM_REC, if rec != 0 { 0 } else { 1 });
+            return 1;
+        }
+        if hit >= 10 && hit < 14 {
+            let _s: Int = ooda_sys_wr64(st, ST_CM_SEL, hit - 10);
+            return 1;
+        }
+        return 0;
+    }
+    if mode == 20 {
+        if hit == 0 || hit == 1 {
+            let _i: Int = ooda_sys_wr64(st, ST_FL_IMG, hit) | ooda_sys_wr64(st, ST_FL_PROG, 0);
+            return 1;
+        }
+        if hit == 5 {
+            let lk: Int = ooda_sys_rd64(st, ST_FL_LOCK);
+            let _l: Int = ooda_sys_wr64(st, ST_FL_LOCK, if lk != 0 { 0 } else { 1 });
+            return 1;
+        }
+        if hit >= 10 && hit < 13 {
+            let _d: Int = ooda_sys_wr64(st, ST_FL_DEV, hit - 10) | ooda_sys_wr64(st, ST_FL_PROG, 0);
+            return 1;
+        }
+        if hit == 20 && ooda_sys_rd64(st, ST_FL_LOCK) == 0 {
+            let _p: Int = ooda_sys_wr64(st, ST_FL_PROG, 100);
+            return 1;
+        }
+        return 0;
+    }
+    if hit >= 0 && hit < 4 {
+        let _t: Int = ooda_sys_wr64(st, ST_ST_TOOL, hit);
+        return 1;
+    }
+    if hit == 5 {
+        let _s: Int = ooda_sys_wr64(st, ST_ST_STROKES, ooda_sys_rd64(st, ST_ST_STROKES) + 1);
+        return 1;
+    }
+    if hit >= 10 && hit < 16 {
+        let _c: Int = ooda_sys_wr64(st, ST_ST_COL, hit - 10);
+        return 1;
+    }
+    if hit >= 20 && hit < 23 {
+        let _l: Int = ooda_sys_wr64(st, ST_ST_LAYER, hit - 20);
+        return 1;
+    }
+    return 0;
+}
+
+pub fn fr_tier3_click(st: Int, mode: Int, w: Int, h: Int, cx: Int, cy: Int) -> Int {
+    let hit: Int = fr_tier3_hit_bi(st, mode, w, h, cx, cy);
+    if hit < 0 { return 0; }
+    if mode >= 16 && mode <= 18 { return fr_tier3_click_a(st, mode, hit); }
+    if mode >= 19 && mode <= 21 { return fr_tier3_click_b(st, mode, hit); }
+    return 0;
+}

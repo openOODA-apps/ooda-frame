@@ -12,6 +12,7 @@ import "core/native/fx.oo";
 import "core/native/views/photos.oo";
 import "core/native/views/tier1/input.oo";
 import "core/native/views/tier2/input.oo";
+import "core/native/views/tier3/input.oo";
 
 fn fr_expr_push(st: Int, ch: Int) {
     let n: Int = ooda_sys_rd64(st, ST_EXPR_LEN);
@@ -162,7 +163,7 @@ fn fr_tok_to_bi(tok: Int) -> Int {
 
 pub fn fr_handle_key(st: Int, ch: Int) -> Int {
     if ch == 9 {
-        let m: Int = (ooda_sys_rd64(st, ST_MODE) + 1) % 16;
+        let m: Int = (ooda_sys_rd64(st, ST_MODE) + 1) % 22;
         let _w: Int = ooda_sys_wr64(st, ST_MODE, m);
         return 1;
     }
@@ -191,6 +192,7 @@ pub fn fr_handle_key(st: Int, ch: Int) -> Int {
     }
     if mode == 5 || mode == 7 || mode == 8 || mode == 14 { return fr_tier1_key(st, mode, ch); }
     if mode == 3 || mode == 4 || mode == 11 || mode == 15 { return fr_tier2_key(st, mode, ch); }
+    if mode >= 16 && mode <= 21 { return fr_tier3_key(st, mode, ch); }
     return 1;
 }
 
@@ -244,6 +246,7 @@ pub fn fr_handle_click(st: Int, cw: Int, w: Int, h: Int, cx: Int, cy: Int) -> In
     }
     if mode == 5 || mode == 7 || mode == 8 || mode == 14 { return fr_tier1_click(st, cw, mode, w, h, cx, cy); }
     if mode == 3 || mode == 4 || mode == 11 || mode == 15 { return fr_tier2_click(st, mode, w, h, cx, cy); }
+    if mode >= 16 && mode <= 21 { return fr_tier3_click(st, mode, w, h, cx, cy); }
     let _pt: Int = ooda_sys_wr64(st, ST_PRESS_TTL, 5);
     return 1;
 }

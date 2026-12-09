@@ -18,6 +18,12 @@ import "core/native/views/tier2/clock.oo";
 import "core/native/views/tier2/calendar.oo";
 import "core/native/views/tier2/screenshot.oo";
 import "core/native/views/tier2/software.oo";
+import "core/native/views/tier3/passwords.oo";
+import "core/native/views/tier3/chat.oo";
+import "core/native/views/tier3/remote.oo";
+import "core/native/views/tier3/camera.oo";
+import "core/native/views/tier3/flasher.oo";
+import "core/native/views/tier3/studio.oo";
 
 pub fn fr_view_paint(st: Int, cw: Int, w: Int, h: Int, fmt: Int) {
     let s: FrSurf = FrSurf { cw: cw, w: w, h: h, fmt: fmt };
@@ -33,5 +39,11 @@ pub fn fr_view_paint(st: Int, cw: Int, w: Int, h: Int, fmt: Int) {
     if role == 11 { fr_paint_screenshot(s, st, w, h); return; }
     if role == 14 { fr_paint_settings(s, st, w, h); return; }
     if role == 15 { fr_paint_software(s, st, w, h); return; }
+    if role == 16 { fr_paint_passwords(s, st, w, h); return; }
+    if role == 17 { fr_paint_chat(s, st, w, h); return; }
+    if role == 18 { fr_paint_remote(s, st, w, h); return; }
+    if role == 19 { fr_paint_camera(s, st, w, h); return; }
+    if role == 20 { fr_paint_flasher(s, st, w, h); return; }
+    if role == 21 { fr_paint_studio(s, st, w, h); return; }
     fr_paint_generic(s, st, w, h, role);
 }
