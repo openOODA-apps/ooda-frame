@@ -26,10 +26,10 @@ pub fn fr_calc_hit_bi(w: Int, h: Int, cx: Int, cy: Int) -> Int {
     let rx: Int = if compact { 14 } else { 14 + ((w - 28) * 42 / 100) + 10 };
     let rw: Int = if compact { w - 28 } else { w - 14 - rx };
     let ky: Int = if compact { 128 } else { 14 };
-    let kh: Int = if compact { 268 } else { h - 28 };
+    let kh: Int = if compact { if h - 420 >= 48 { 268 } else { h - 142 } } else { h - 28 };
     let bw: Int = (rw - 58) / 4;
     let mut bh: Int = (kh - 58) / 4;
-    if !compact && bh > 56 { bh = 56; }
+    if !compact && bh > 60 { bh = 60; }
     if bw <= 0 || bh <= 0 { return 0 - 1; }
     let dx: Int = cx - (rx + (rw - (4 * bw + 30)) / 2);
     let dy: Int = cy - (ky + (kh - (4 * bh + 30)) / 2);
@@ -43,4 +43,12 @@ pub fn fr_calc_hit_bi(w: Int, h: Int, cx: Int, cy: Int) -> Int {
 
 pub fn fr_btn_3d(s: FrSurf, pos: Int, sz: Int, base_rgb: Int, bd_rgb: Int, state: Int) -> Int {
     return ui_n_btn(fr_nsurf(s), pos, sz, base_rgb, bd_rgb, state);
+}
+
+pub fn fr_btn_var(s: FrSurf, pos: Int, sz: Int, variant: Int, state: Int) -> Int {
+    return ui_n_btn_var(fr_nsurf(s), pos, sz, variant, state);
+}
+
+pub fn fr_tab_bar_ind(s: FrSurf, x: Int, y: Int, w: Int, h: Int, active: Bool) {
+    ui_n_tab_bar_ind(fr_nsurf(s), x, y, w, h, active);
 }

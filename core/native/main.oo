@@ -11,6 +11,7 @@ import "core/native/proto.oo";
 import "core/native/fx.oo";
 import "core/native/input.oo";
 import "core/native/view.oo";
+import "core/native/views/photos.oo";
 
 fn fr_loop_step(st: Int, cw: Int, kseq: &mut Int, cseq: &mut Int) -> Int {
     let mut dirty: Int = 0;
@@ -39,7 +40,10 @@ fn fr_loop_step(st: Int, cw: Int, kseq: &mut Int, cseq: &mut Int) -> Int {
     let cw_h: Int = ooda_sys_rd64(cw, CW_H);
     let hx: Int = ooda_sys_rd64(cw, CW_HVR_X);
     let hy: Int = ooda_sys_rd64(cw, CW_HVR_Y);
-    let hbi: Int = if ooda_sys_rd64(st, ST_MODE) == 0 { fr_calc_hit_bi(cw_w, cw_h, hx, hy) } else { 0 - 1 };
+    let mode: Int = ooda_sys_rd64(st, ST_MODE);
+    let hbi: Int = if mode == 0 { fr_calc_hit_bi(cw_w, cw_h, hx, hy) }
+        else if mode == 1 { fr_photos_hit_bi(cw_w, cw_h, hx, hy) }
+        else { 0 - 1 };
     if hbi != ooda_sys_rd64(st, ST_HOVER_BI) {
         let _hb: Int = ooda_sys_wr64(st, ST_HOVER_BI, hbi);
         dirty = 1;
@@ -59,8 +63,8 @@ pub fn main(_fr: &FsReadCap, _rn: &RandCap) -> Int {
     let st_vmo: Int = ooda_sys_vmo_create(4096, 0);
     let st: Int = if st_vmo >= 8 { ooda_sys_vmo_map(st_vmo, 0, 0, 4096, 3) } else { 0 - 1 };
     if cw >= NT_VMO_BASE && st >= NT_VMO_BASE && ooda_sys_rd64(cw, 0) == CW_MAGIC {
-        let role: Int = ooda_sys_rd64(cw, CW_AP_ROLE);
-        let init_mode: Int = if role >= 0 && role <= 2 { role } else { 0 };
+        let role: Int = ooda_sys_rd64(cw, CW_ROLE);
+        let init_mode: Int = if role >= 0 { role } else { 0 };
         let _m: Int = ooda_sys_wr64(st, ST_MODE, init_mode);
         let _z: Int = ooda_sys_wr64(st, ST_ZOOM, 1);
         let _hv: Int = ooda_sys_wr64(st, ST_HOVER_BI, 0 - 1) | ooda_sys_wr64(st, ST_PRESS_BI, 0 - 1) |

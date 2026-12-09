@@ -11,7 +11,7 @@ BIN := dist/ooda-frame
 
 all: verify
 
-dist/ooda-frame-native: core/native/main.oo core/native/proto.oo core/native/text.oo core/native/fx.oo core/native/input.oo core/native/view.oo
+dist/ooda-frame-native: core/native/main.oo core/native/proto.oo core/native/text.oo core/native/fx.oo core/native/input.oo core/native/view.oo core/native/views/calc.oo core/native/views/photos.oo core/native/views/generic.oo
 	@mkdir -p dist .ooda-cache/ooda-tmp
 	OO_LIST_AMBIENT_QUOTA=$(OO_LIST_AMBIENT_QUOTA) OODACODEX=$(OODACODEX) OODA_NO_JAIL=1 $(OODA_COMPILER) build --target x86_64-openooda --forbid-recursion core/native/main.oo -o $@
 
@@ -22,6 +22,7 @@ build: dist/ooda-frame-native
 	@chmod +x $(BIN) && cp -f $(BIN) bin/ooda-frame && cp -f $(BIN) dist/ooda-frame-linux-x86_64
 
 check:
+	@OODACODEX=$(OODACODEX) OODA_NO_JAIL=1 $(OODA_COMPILER) check --target x86_64-openooda --forbid-recursion core/native/main.oo
 	@OODACODEX=$(OODACODEX) OODA_NO_JAIL=1 $(OODA_COMPILER) check cli/main.oo
 	@OODACODEX=$(OODACODEX) OODA_NO_JAIL=1 $(OODA_COMPILER) check tests/test_functional.oo
 	@OODACODEX=$(OODACODEX) OODA_NO_JAIL=1 $(OODA_COMPILER) check tests/test_refusal.oo

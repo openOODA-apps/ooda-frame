@@ -1,0 +1,140 @@
+// # ooda-frame Native Photos View (Zero-Alloc VMO)
+//
+// Logline: Renders sleek Photos stage + weighted 3D control bar with zero dead space.
+// Setup: Pure --target x86_64-openooda --forbid-recursion; built on ooda-standard/core/app/ui/native/kit.oo.
+// Beats:
+//   1. Responsive wide sidebar or narrow bottom bar with Prev/Next/Zoom-/Zoom+ 3D buttons.
+//   2. Full-bleed procedural image canvas inside elevated GNOME/Omarchy card with zero dead space.
+//   3. Exact hit-testing (fr_photos_hit_bi) shared with hover and click handlers.
+
+import "core/native/proto.oo";
+import "core/native/text.oo";
+import "core/native/fx.oo";
+
+fn fr_photos_btn_rect(w: Int, h: Int, bi: Int) -> Int {
+    let narrow: Bool = w <= 480;
+    if narrow {
+        let cw_card: Int = w - 28;
+        let bw: Int = (cw_card - 52) / 4;
+        let bx: Int = 24 + bi * (bw + 8);
+        let by: Int = h - 54;
+        return (bx << 42) | (by << 22) | (bw << 11) | 28;
+    }
+    let lw: Int = (w - 28) * 32 / 100;
+    let bw: Int = (lw - 34) / 2;
+    let col: Int = bi % 2;
+    let row: Int = bi / 2;
+    let bx: Int = 24 + col * (bw + 10);
+    let by: Int = h - 94 + row * 38;
+    return (bx << 42) | (by << 22) | (bw << 11) | 30;
+}
+
+pub fn fr_photos_hit_bi(w: Int, h: Int, cx: Int, cy: Int) -> Int {
+    let mut bi: Int = 0;
+    while bi < 4 {
+        let r: Int = fr_photos_btn_rect(w, h, bi);
+        let bx: Int = r >> 42;
+        let by: Int = (r >> 22) & 1048575;
+        let bw: Int = (r >> 11) & 2047;
+        let bh: Int = r & 2047;
+        if cx >= bx && cx < bx + bw && cy >= by && cy < by + bh { return bi; }
+        bi = bi + 1;
+    }
+    return 0 - 1;
+}
+
+fn fr_photos_btn_label(bi: Int) -> String {
+    if bi == 0 { return "< Prev"; }
+    if bi == 1 { return "Next >"; }
+    if bi == 2 { return "Zoom -"; }
+    return "Zoom +";
+}
+
+fn fr_paint_photos_ctrls(s: FrSurf, st: Int, w: Int, h: Int) {
+    let fg: Int = fr_pal(s.cw, 4);
+    let bg: Int = fr_pal(s.cw, 0);
+    let hov_bi: Int = ooda_sys_rd64(st, ST_HOVER_BI);
+    let prs_bi: Int = ooda_sys_rd64(st, ST_PRESS_BI);
+    let ttl: Int = ooda_sys_rd64(st, ST_PRESS_TTL);
+    let p_depth: Int = if ttl >= 5 { 2 } else if ttl >= 2 { 1 } else { 0 };
+    let mut bi: Int = 0;
+    while bi < 4 {
+        let r: Int = fr_photos_btn_rect(w, h, bi);
+        let bx: Int = r >> 42;
+        let by: Int = (r >> 22) & 1048575;
+        let bw: Int = (r >> 11) & 2047;
+        let bh: Int = r & 2047;
+        let var: Int = if bi == 1 { 1 } else { 0 };
+        let hov: Int = if bi == hov_bi { 1 } else { 0 };
+        let dep: Int = if bi == prs_bi && ttl > 0 { p_depth } else { 0 };
+        let by2: Int = fr_btn_var(s, (bx << 32) | (by & 4294967295), (bw << 32) | (bh & 4294967295),
+            var, (hov << 4) | dep);
+        let lbl: String = fr_photos_btn_label(bi);
+        let tx: Int = bx + (bw - bytes_len(lbl) * 6) / 2;
+        fr_text_clip(s, (bx << 32) | (by2 & 4294967295), (bw << 32) | (bh & 4294967295),
+            tx, by2 + bh / 2 - 3, lbl, if var == 1 { bg } else { fg });
+        bi = bi + 1;
+    }
+}
+
+fn fr_paint_photos_stage(s: FrSurf, st: Int, sx: Int, sy: Int, sw: Int, sh: Int) {
+    fr_card_3d(s, sx, sy, sw, sh, 8);
+    let idx: Int = ooda_sys_rd64(st, ST_IMG_IDX) % 3;
+    let zoom: Int = ooda_sys_rd64(st, ST_ZOOM);
+    let acc: Int = fr_pal(s.cw, 6);
+    let card2: Int = fr_pal(s.cw, 2);
+    let rx: Int = sx + 10;
+    let ry: Int = sy + 10;
+    let rw: Int = sw - 20;
+    let rh: Int = sh - 20;
+    let mut py: Int = 0;
+    while py < rh {
+        let mut px: Int = 0;
+        while px < rw {
+            let u: Int = (px * zoom * 255) / (if rw > 0 { rw } else { 1 });
+            let v: Int = (py * zoom * 255) / (if rh > 0 { rh } else { 1 });
+            let rgb: Int = if idx == 0 { ((u & 255) << 16) | (((255 - v) & 255) << 8) | 140 }
+                else if idx == 1 { if ((px / 14 + py / 14) % 2) == 0 { acc } else { card2 } }
+                else { (((u ^ v) & 255) << 16) | ((v & 255) << 8) | (u & 255) };
+            fr_fill_rect(s, rx + px, ry + py, 2, 2, rgb);
+            px = px + 2;
+        }
+        py = py + 2;
+    }
+}
+
+pub fn fr_paint_photos(s: FrSurf, st: Int, w: Int, h: Int) {
+    let fg: Int = fr_pal(s.cw, 4);
+    let mut_c: Int = fr_pal(s.cw, 5);
+    let acc: Int = fr_pal(s.cw, 6);
+    let idx: Int = ooda_sys_rd64(st, ST_IMG_IDX) % 3;
+    let zoom: Int = ooda_sys_rd64(st, ST_ZOOM);
+    let nm: String = if idx == 0 { "Sunset Gradient" } else if idx == 1 { "Neon Lattice" } else { "OODA Prism" };
+    let narrow: Bool = w <= 480;
+    if narrow {
+        let cw_card: Int = w - 28;
+        fr_paint_photos_stage(s, st, 14, 14, cw_card, h - 116);
+        fr_card_3d(s, 14, h - 92, cw_card, 78, 8);
+        let ppos: Int = (24 << 32) | ((h - 84) & 4294967295);
+        let psz: Int = ((cw_card - 20) << 32) | 24;
+        fr_text_clip(s, ppos, psz, 26, h - 80, nm, acc);
+        fr_text_clip(s, ppos, psz, w - 76, h - 80, "Zoom:", mut_c);
+        let _zx: Int = fr_draw_int(s, ppos, psz, w - 42, h - 80, zoom, fg);
+    } else {
+        let lw: Int = (w - 28) * 32 / 100;
+        let rx: Int = 14 + lw + 10;
+        let rw: Int = w - 14 - rx;
+        fr_card_3d(s, 14, 14, lw, h - 28, 8);
+        let lpos: Int = (22 << 32) | 22;
+        let lsz: Int = ((lw - 16) << 32) | (h - 120);
+        fr_text_clip(s, lpos, lsz, 26, 26, "PHOTOS", mut_c);
+        fr_text_clip(s, lpos, lsz, 26, 44, nm, acc);
+        fr_tab_bar_ind(s, 26, 56, lw - 24, 2, true);
+        fr_text_clip(s, lpos, lsz, 26, 70, "Format: RGBA32", fg);
+        fr_text_clip(s, lpos, lsz, 26, 86, "Scale : Fit", mut_c);
+        fr_text_clip(s, lpos, lsz, 26, 102, "Zoom  :", fg);
+        let _zx: Int = fr_draw_int(s, lpos, lsz, 74, 102, zoom, acc);
+        fr_paint_photos_stage(s, st, rx, 14, rw, h - 28);
+    }
+    fr_paint_photos_ctrls(s, st, w, h);
+}

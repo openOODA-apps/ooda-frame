@@ -1,0 +1,137 @@
+// # ooda-frame Native Generic .oot Frame Descriptor & Role Renderer (Zero-Alloc VMO)
+//
+// Logline: Dispatches extensible Tier-1/2/3 Frame roles and renders .oot descriptor panes with zero dead space.
+// Setup: Pure --target x86_64-openooda --forbid-recursion; built on ooda-standard/core/app/ui/native/kit.oo.
+// Beats:
+//   1. Role table maps role IDs (2..13+) to .oot Frame title, descriptor slug, layout, and subtitle.
+//   2. Renders responsive 2-card descriptor + live stage layout on kit.oo cards, tabs, and 3D buttons.
+//   3. Zero dead space across narrow (<=480px) and wide viewports using live CW_PAL_BASE colors.
+
+import "core/native/proto.oo";
+import "core/native/text.oo";
+import "core/native/fx.oo";
+
+pub fn fr_role_title(role: Int) -> String {
+    if role == 0 { return "Calculator"; }
+    if role == 1 { return "Photos"; }
+    if role == 2 { return "Media Viewer"; }
+    if role == 3 { return "World Clock"; }
+    if role == 4 { return "Calendar"; }
+    if role == 5 { return "Notepad"; }
+    if role == 6 { return "Scratchpad"; }
+    if role == 7 { return "Files"; }
+    if role == 8 { return "System Telemetry"; }
+    if role == 9 { return "Fleet Monitor"; }
+    if role == 10 { return "Graphics Studio"; }
+    if role == 11 { return "Screenshot"; }
+    if role == 12 { return "Table Explorer"; }
+    if role == 13 { return "Home"; }
+    return "Custom Frame";
+}
+
+fn fr_role_oot(role: Int) -> String {
+    if role == 2 { return "frames/media.oot"; }
+    if role == 3 { return "frames/clock.oot"; }
+    if role == 4 { return "frames/calendar.oot"; }
+    if role == 5 { return "frames/notepad.oot"; }
+    if role == 6 { return "frames/scratchpad.oot"; }
+    if role == 7 { return "frames/files.oot"; }
+    if role == 8 { return "frames/telemetry.oot"; }
+    if role == 9 { return "frames/fleet-monitor.oot"; }
+    if role == 10 { return "frames/graphics-studio.oot"; }
+    if role == 11 { return "frames/screenshot.oot"; }
+    if role == 12 { return "frames/table-explorer.oot"; }
+    if role == 13 { return "frames/home.oot"; }
+    return "frames/default.oot";
+}
+
+fn fr_role_desc(role: Int) -> String {
+    if role == 2 { return "Audio / Video / QOI Stage"; }
+    if role == 3 { return "UTC / NYC / TYO / BER"; }
+    if role == 4 { return "Agenda & Schedule"; }
+    if role == 5 { return "Notes & Scratch Buffer"; }
+    if role == 6 { return "Quick Scratchpad"; }
+    if role == 7 { return "/users/operator OOVFS"; }
+    if role == 8 { return "CPU / Procs / GPU Metrics"; }
+    if role == 9 { return "Cluster Nodes & Probes"; }
+    if role == 10 { return "2D SDF + 3D Raster"; }
+    if role == 11 { return "Capture & Annotate"; }
+    if role == 12 { return "Structured Table View"; }
+    if role == 13 { return "Pinned Frame Hub"; }
+    return "Generic .oot Descriptor";
+}
+
+fn fr_paint_stage_bars(s: FrSurf, rx: Int, ry: Int, rw: Int, rh: Int, role: Int) {
+    let acc: Int = fr_pal(s.cw, 6);
+    let info: Int = fr_pal(s.cw, 7);
+    let ok_c: Int = fr_pal(s.cw, 8);
+    let card2: Int = fr_pal(s.cw, 2);
+    let count: Int = 12;
+    let bw: Int = (rw - 24 - (count - 1) * 4) / count;
+    if bw <= 2 || rh < 40 { return; }
+    let mut i: Int = 0;
+    while i < count {
+        let seed: Int = ((i * 37 + role * 19 + 23) % 75) + 20;
+        let bh: Int = (rh - 24) * seed / 100;
+        let bx: Int = rx + 12 + i * (bw + 4);
+        let by: Int = ry + rh - 12 - bh;
+        let col: Int = if (i % 3) == 0 { acc } else if (i % 3) == 1 { info } else { ok_c };
+        fr_rrect_fill(s, bx, ry + 12, bw, rh - 24, 3, card2);
+        fr_rrect_fill(s, bx, by, bw, bh, 3, col);
+        i = i + 1;
+    }
+}
+
+fn fr_paint_desc_card(s: FrSurf, lx: Int, ly: Int, lw: Int, lh: Int, role: Int) {
+    let fg: Int = fr_pal(s.cw, 4);
+    let mut_c: Int = fr_pal(s.cw, 5);
+    let acc: Int = fr_pal(s.cw, 6);
+    fr_card_3d(s, lx, ly, lw, lh, 8);
+    let lpos: Int = ((lx + 10) << 32) | ((ly + 10) & 4294967295);
+    let lsz: Int = ((lw - 20) << 32) | ((lh - 20) & 4294967295);
+    fr_text_clip(s, lpos, lsz, lx + 14, ly + 14, fr_role_title(role), acc);
+    fr_tab_bar_ind(s, lx + 14, ly + 26, lw - 28, 2, true);
+    fr_text_clip(s, lpos, lsz, lx + 14, ly + 38, fr_role_oot(role), fg);
+    fr_text_clip(s, lpos, lsz, lx + 14, ly + 54, fr_role_desc(role), mut_c);
+    fr_text_clip(s, lpos, lsz, lx + 14, ly + 74, "Role:", mut_c);
+    let _rx: Int = fr_draw_int(s, lpos, lsz, lx + 50, ly + 74, role, acc);
+    if lh >= 120 {
+        fr_text_clip(s, lpos, lsz, lx + 14, ly + 92, "Caps: ZERO-ALLOC VMO", fg);
+        let vx: Int = fr_draw_int(s, lpos, lsz, lx + 14, ly + 108, s.w, mut_c);
+        fr_text_clip(s, lpos, lsz, vx + 2, ly + 108, "x", mut_c);
+        let _vy: Int = fr_draw_int(s, lpos, lsz, vx + 10, ly + 108, s.h, mut_c);
+    }
+}
+
+pub fn fr_paint_generic(s: FrSurf, st: Int, w: Int, h: Int, role: Int) {
+    let fg: Int = fr_pal(s.cw, 4);
+    let bg: Int = fr_pal(s.cw, 0);
+    let acc: Int = fr_pal(s.cw, 6);
+    let narrow: Bool = w <= 480;
+    let bw: Int = w - 28;
+    let bh: Int = h - 28;
+    let lw: Int = if narrow { bw } else { bw * 38 / 100 };
+    let lh: Int = if narrow { 132 } else { bh };
+    let rx: Int = if narrow { 14 } else { 14 + lw + 10 };
+    let ry: Int = if narrow { 156 } else { 14 };
+    let rw: Int = if narrow { bw } else { w - 14 - rx };
+    let rh: Int = if narrow { h - 14 - ry } else { bh };
+    fr_paint_desc_card(s, 14, 14, lw, lh, role);
+    fr_card_3d(s, rx, ry, rw, rh, 8);
+    let rpos: Int = ((rx + 10) << 32) | ((ry + 10) & 4294967295);
+    let rsz: Int = ((rw - 20) << 32) | ((rh - 20) & 4294967295);
+    fr_text_clip(s, rpos, rsz, rx + 14, ry + 14, "LIVE .OOT STAGE", acc);
+    let stage_h: Int = rh - 82;
+    if stage_h > 44 {
+        fr_paint_stage_bars(s, rx + 8, ry + 28, rw - 16, stage_h, role);
+    }
+    let btn_w: Int = (rw - 38) / 2;
+    if btn_w > 32 && rh > 64 {
+        let by: Int = ry + rh - 42;
+        let prs: Int = if ooda_sys_rd64(st, ST_PRESS_TTL) > 0 { 1 } else { 0 };
+        let b0y: Int = fr_btn_var(s, ((rx + 14) << 32) | (by & 4294967295), (btn_w << 32) | 28, 1, prs);
+        let b1y: Int = fr_btn_var(s, ((rx + 24 + btn_w) << 32) | (by & 4294967295), (btn_w << 32) | 28, 0, 0);
+        fr_text_clip(s, rpos, rsz, rx + 14 + (btn_w - 42) / 2, b0y + 10, "Refresh", bg);
+        fr_text_clip(s, rpos, rsz, rx + 24 + btn_w + (btn_w - 42) / 2, b1y + 10, "Inspect", fg);
+    }
+}

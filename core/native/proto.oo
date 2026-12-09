@@ -24,6 +24,7 @@ pub const CW_FRAME_SEQ: Int = 136;
 pub const CW_PAL_BASE: Int = 256;
 pub const CW_AP_VERSION: Int = 352;
 pub const CW_AP_ROLE: Int = 360;
+pub const CW_ROLE: Int = 360;
 pub const CW_CLK_SEQ: Int = 368;
 pub const CW_CLK_X: Int = 376;
 pub const CW_CLK_Y: Int = 384;
