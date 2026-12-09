@@ -1,22 +1,41 @@
-// # ooda-frame Multi-Format Image Decoder & Aspect-Preserving Blitter
+// # ooda-frame Multi-Format Image Decoder & Smooth Aspect-Preserving Blitter
 //
-// Logline: Decodes QOI, PNG, BMP, and PPM images via ooda-standard and blits with fit=contain into FrameCanvas.
-// Setup: Imports ooda-standard/core/app/ui/media/{png_grp/png_dec,img_grp/bmp_ppm} and core/render/canvas.oo.
+// Logline: Decodes PNG/JPEG/GIF/WebP/QOI/BMP/TGA/ICO/PPM via ooda-standard and blits with Q8 bilinear scaling.
+// Setup: Imports ooda-standard/core/app/ui/media/img_grp/anchor.oo and core/render/canvas.oo.
 // Beats:
-//   1. Sniff image magic / extension and dispatch to uqoi_decode_str, png_decode_str, ubmp_decode_str, or uppm_decode_str.
-//   2. Blit decoded ARGB pixels into FrameCanvas with aspect-preserving contain scaling and clip bounds.
+//   1. Delegate image decoding to ui_image_decode_str for full clean-room multi-format support.
+//   2. Blit decoded ARGB pixels into FrameCanvas with aspect-preserving contain Q8 bilinear scaling.
 
-import "ooda-standard/core/app/ui/media/png_grp/png_dec.oo";
-import "ooda-standard/core/app/ui/media/img_grp/bmp_ppm.oo";
+import "ooda-standard/core/app/ui/media/img_grp/anchor.oo";
 import "core/render/canvas.oo";
 
 pub fn frame_img_decode(raw: String) -> Result[PngImage, String] {
-    let n: Int = bytes_len(raw);
-    if n >= 4 && byte_slice(raw, 0, 4) == "qoif" { return uqoi_decode_str(raw); }
-    if n >= 8 && byte_at(raw, 0) == 137 && byte_at(raw, 1) == 80 { return png_decode_str(raw); }
-    if n >= 2 && byte_at(raw, 0) == 66 && byte_at(raw, 1) == 77 { return ubmp_decode_str(raw); }
-    if n >= 3 && byte_at(raw, 0) == 80 && byte_at(raw, 1) == 54 { return uppm_decode_str(raw); }
-    return Err("unsupported image format");
+    return ui_image_decode(raw);
+}
+
+fn frame_bilerp_px(img: &PngImage, fx: Int, fy: Int) -> Int {
+    let x0: Int = fx >> 8;
+    let y0: Int = fy >> 8;
+    let x1: Int = if x0 + 1 < img.width { x0 + 1 } else { img.width - 1 };
+    let y1: Int = if y0 + 1 < img.height { y0 + 1 } else { img.height - 1 };
+    let xf: Int = fx & 255;
+    let yf: Int = fy & 255;
+    let ixf: Int = 256 - xf;
+    let iyf: Int = 256 - yf;
+    let p00: Int = list_get(&img.argb, y0 * img.width + x0);
+    let p10: Int = list_get(&img.argb, y0 * img.width + x1);
+    let p01: Int = list_get(&img.argb, y1 * img.width + x0);
+    let p11: Int = list_get(&img.argb, y1 * img.width + x1);
+    let r0: Int = (((p00 >> 16) & 255) * ixf + ((p10 >> 16) & 255) * xf + 128) >> 8;
+    let r1: Int = (((p01 >> 16) & 255) * ixf + ((p11 >> 16) & 255) * xf + 128) >> 8;
+    let g0: Int = (((p00 >> 8) & 255) * ixf + ((p10 >> 8) & 255) * xf + 128) >> 8;
+    let g1: Int = (((p01 >> 8) & 255) * ixf + ((p11 >> 8) & 255) * xf + 128) >> 8;
+    let b0: Int = ((p00 & 255) * ixf + (p10 & 255) * xf + 128) >> 8;
+    let b1: Int = ((p01 & 255) * ixf + (p11 & 255) * xf + 128) >> 8;
+    let r: Int = (r0 * iyf + r1 * yf + 128) >> 8;
+    let g: Int = (g0 * iyf + g1 * yf + 128) >> 8;
+    let b: Int = (b0 * iyf + b1 * yf + 128) >> 8;
+    return ((r & 255) << 16) | ((g & 255) << 8) | (b & 255);
 }
 
 pub fn frame_img_blit_contain(c: &mut FrameCanvas, img: &PngImage, x: Int, y: Int, w: Int, h: Int) {
@@ -33,12 +52,11 @@ pub fn frame_img_blit_contain(c: &mut FrameCanvas, img: &PngImage, x: Int, y: In
     let oy: Int = y + (h - dh) / 2;
     let mut py: Int = 0;
     while py < dh {
-        let sy: Int = (py * img.height) / dh;
+        let fy: Int = (py * img.height * 256) / dh;
         let mut px: Int = 0;
         while px < dw {
-            let sx: Int = (px * img.width) / dw;
-            let argb: Int = list_get(&img.argb, sy * img.width + sx);
-            fc_put(c, ox + px, oy + py, argb & 16777215);
+            let fx: Int = (px * img.width * 256) / dw;
+            fc_put(c, ox + px, oy + py, frame_bilerp_px(img, fx, fy));
             px = px + 1;
         }
         py = py + 1;
