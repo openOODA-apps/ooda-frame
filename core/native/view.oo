@@ -4,24 +4,26 @@
 // Setup: Pure --target x86_64-openooda --forbid-recursion; zero heap allocations.
 // Beats:
 //   1. Clears framebuffer surface using live Omarchy CW_PAL_BASE slot 0 (bg).
-//   2. Routes role 0 -> Calculator, role 1 -> Photos, and role >= 2 -> Generic .oot Frame renderer.
+//   2. Routes roles 0 (Calc), 1 (Photos), 5 (Notepad), 7 (Files), 8 (Telemetry), 14 (Settings), else Generic.
 
 import "core/native/proto.oo";
 import "core/native/views/calc.oo";
 import "core/native/views/photos.oo";
+import "core/native/views/notepad.oo";
+import "core/native/views/files.oo";
+import "core/native/views/telemetry.oo";
+import "core/native/views/settings.oo";
 import "core/native/views/generic.oo";
 
 pub fn fr_view_paint(st: Int, cw: Int, w: Int, h: Int, fmt: Int) {
     let s: FrSurf = FrSurf { cw: cw, w: w, h: h, fmt: fmt };
     fr_fill_rect(s, 0, 0, w, h, fr_pal(cw, 0));
     let role: Int = ooda_sys_rd64(st, ST_MODE);
-    if role == 0 {
-        fr_paint_calc(s, st, w, h);
-        return;
-    }
-    if role == 1 {
-        fr_paint_photos(s, st, w, h);
-        return;
-    }
+    if role == 0 { fr_paint_calc(s, st, w, h); return; }
+    if role == 1 { fr_paint_photos(s, st, w, h); return; }
+    if role == 5 { fr_paint_notepad(s, st, w, h); return; }
+    if role == 7 { fr_paint_files(s, st, w, h); return; }
+    if role == 8 { fr_paint_telemetry(s, st, w, h); return; }
+    if role == 14 { fr_paint_settings(s, st, w, h); return; }
     fr_paint_generic(s, st, w, h, role);
 }

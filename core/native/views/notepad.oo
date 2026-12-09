@@ -1,0 +1,133 @@
+// # ooda-frame Native Notepad View (Zero-Alloc VMO)
+//
+// Descriptor: OOCARD1 name=notepad role=5 layout=tile tagline=Multi-line Text Buffer with Cursor & Save
+// Setup: Pure --target x86_64-openooda --forbid-recursion; ooda-standard/core/app/ui/native/widgets.oo.
+
+import "ooda-standard/core/app/ui/native/widgets.oo";
+import "core/native/proto.oo";
+import "core/native/text.oo";
+
+pub fn fr_seed_notepad(st: Int) {
+    let seed: String = "# openOODA Notes\n\n- Tier-1 Native Frame\n- Zero-alloc VMO buffer\n- Press keys to edit!";
+    let n: Int = bytes_len(seed);
+    let mut i: Int = 0;
+    while i < n && i < ST_NP_MAX {
+        let _w: Int = ooda_sys_wr8(st, ST_NP_BUF + i, byte_at(seed, i));
+        i = i + 1;
+    }
+    let _l: Int = ooda_sys_wr64(st, ST_NP_LEN, n) | ooda_sys_wr64(st, ST_NP_CUR, n) |
+        ooda_sys_wr64(st, ST_NP_DIRTY, 0);
+}
+
+pub fn fr_notepad_hit(w: Int, _h: Int, mx: Int, my: Int) -> Int {
+    if my >= 5 && my < 33 {
+        if mx >= w - 210 && mx < w - 146 { return 0; }
+        if mx >= w - 140 && mx < w - 76 { return 1; }
+        if mx >= w - 70 && mx < w - 12 { return 2; }
+    }
+    return 0 - 1;
+}
+
+fn fr_np_cur_lc(st: Int) -> Int {
+    let cur: Int = ooda_sys_rd64(st, ST_NP_CUR);
+    let n: Int = ooda_sys_rd64(st, ST_NP_LEN);
+    let mut ln: Int = 1;
+    let mut col: Int = 1;
+    let mut i: Int = 0;
+    while i < cur && i < n {
+        if ooda_sys_rd8(st, ST_NP_BUF + i) == 10 {
+            ln = ln + 1;
+            col = 1;
+        } else {
+            col = col + 1;
+        }
+        i = i + 1;
+    }
+    return (ln << 16) | (col & 65535);
+}
+
+fn fr_paint_np_buf(s: FrSurf, ns: UiNSurf, st: Int, ex: Int, ey: Int, ew: Int, eh: Int) {
+    let fg: Int = ui_n_pal(s.cw, 4);
+    let mut_c: Int = ui_n_pal(s.cw, 5);
+    let acc: Int = ui_n_pal(s.cw, 6);
+    let n: Int = ooda_sys_rd64(st, ST_NP_LEN);
+    let cur: Int = ooda_sys_rd64(st, ST_NP_CUR);
+    let epos: Int = ((ex + 28) << 32) | ((ey + 6) & 4294967295);
+    let esz: Int = ((ew - 36) << 32) | ((eh - 12) & 4294967295);
+    let mut i: Int = 0;
+    let mut ln: Int = 0;
+    let mut col: Int = 0;
+    let mut cx_px: Int = 0;
+    let mut cy_px: Int = ey + 12;
+    let max_cols: Int = (ew - 44) / 6;
+    let _gx: Int = fr_draw_int(s, (ex << 32) | (ey & 4294967295), (32 << 32) | (eh & 4294967295),
+        ex + 8, ey + 12, 1, mut_c);
+    while i <= n {
+        let py: Int = ey + 12 + ln * 14;
+        if i == cur {
+            cx_px = 28 + col * 6;
+            cy_px = py;
+        }
+        if i == n { break; }
+        let ch: Int = ooda_sys_rd8(st, ST_NP_BUF + i);
+        if ch == 10 || (max_cols > 4 && col >= max_cols) {
+            ln = ln + 1;
+            col = 0;
+            let npy: Int = ey + 12 + ln * 14;
+            if npy + 10 < ey + eh - 6 {
+                let _g2: Int = fr_draw_int(s, (ex << 32) | (ey & 4294967295), (32 << 32) | (eh & 4294967295),
+                    ex + 8, npy, ln + 1, mut_c);
+            }
+            if ch != 10 && npy + 10 < ey + eh - 6 {
+                fr_glyph_clip(s, epos, esz, ex + 32, npy, ch, fg);
+                col = 1;
+            }
+        } else {
+            if py + 10 < ey + eh - 6 {
+                fr_glyph_clip(s, epos, esz, ex + 32 + col * 6, py, ch, fg);
+            }
+            col = col + 1;
+        }
+        i = i + 1;
+    }
+    if cy_px + 12 < ey + eh - 4 {
+        ui_n_fill_rect(ns, ex + cx_px + 4, cy_px - 1, 2, 10, acc);
+    }
+}
+
+pub fn fr_paint_notepad(s: FrSurf, st: Int, w: Int, h: Int) {
+    let ns: UiNSurf = UiNSurf { cw: s.cw, w: s.w, h: s.h, fmt: s.fmt };
+    let bg: Int = ui_n_pal(s.cw, 0);
+    let fg: Int = ui_n_pal(s.cw, 4);
+    let mut_c: Int = ui_n_pal(s.cw, 5);
+    let acc: Int = ui_n_pal(s.cw, 6);
+    let mx: Int = ooda_sys_rd64(s.cw, CW_HVR_X);
+    let my: Int = ooda_sys_rd64(s.cw, CW_HVR_Y);
+    let _hb: Int = ui_n_headerbar(ns, 0, (w << 32) | 38, 72, 0);
+    fr_text_clip(s, 0, (w << 32) | 38, 16, 14, "Notepad", fg);
+    let hover0: Int = if my >= 5 && my < 33 && mx >= w - 210 && mx < w - 146 { 16 } else { 0 };
+    let hover1: Int = if my >= 5 && my < 33 && mx >= w - 140 && mx < w - 76 { 16 } else { 0 };
+    let hover2: Int = if my >= 5 && my < 33 && mx >= w - 70 && mx < w - 12 { 16 } else { 0 };
+    let b0y: Int = ui_n_btn_var(ns, ((w - 210) << 32) | 5, (64 << 32) | 28, 0, hover0);
+    let b1y: Int = ui_n_btn_var(ns, ((w - 140) << 32) | 5, (64 << 32) | 28, 0, hover1);
+    let b2y: Int = ui_n_btn_var(ns, ((w - 70) << 32) | 5, (58 << 32) | 28, 1, hover2);
+    fr_text_clip(s, 0, (w << 32) | 38, w - 188, b0y + 10, "New", fg);
+    fr_text_clip(s, 0, (w << 32) | 38, w - 120, b1y + 10, "Load", fg);
+    fr_text_clip(s, 0, (w << 32) | 38, w - 52, b2y + 10, "Save", bg);
+    let eh: Int = h - 96;
+    ui_n_card(ns, 12, 46, w - 24, eh, 8);
+    let _ix: Int = ui_n_input(ns, (20 << 32) | 54, ((w - 40) << 32) | (eh - 16), true, false, 0 - 1);
+    fr_paint_np_buf(s, ns, st, 20, 54, w - 40, eh - 16);
+    ui_n_card(ns, 12, h - 42, w - 24, 30, 8);
+    let lc: Int = fr_np_cur_lc(st);
+    let spos: Int = (18 << 32) | ((h - 38) & 4294967295);
+    let ssz: Int = ((w - 36) << 32) | 22;
+    fr_text_clip(s, spos, ssz, 22, h - 31, "Ln", mut_c);
+    let _lx: Int = fr_draw_int(s, spos, ssz, 38, h - 31, lc >> 16, fg);
+    fr_text_clip(s, spos, ssz, 64, h - 31, "Col", mut_c);
+    let _cx: Int = fr_draw_int(s, spos, ssz, 86, h - 31, lc & 65535, fg);
+    let dirty: Int = ooda_sys_rd64(st, ST_NP_DIRTY);
+    ui_n_badge(ns, ((w - 92) << 32) | ((h - 36) & 4294967295), (68 << 32) | 18, if dirty != 0 { 4 } else { 3 });
+    fr_text_clip(s, spos, ssz, w - 82, h - 31, if dirty != 0 { "MODIFIED" } else { "SAVED" },
+        if dirty != 0 { acc } else { fg });
+}

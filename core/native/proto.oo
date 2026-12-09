@@ -51,6 +51,27 @@ pub const ST_PRESS_TTL: Int = 232;
 pub const ST_EXPR_BUF: Int = 64;
 pub const ST_TAPE_BUF: Int = 640;
 
+pub const ST_FS_DIR: Int = 800;
+pub const ST_FS_SEL: Int = 808;
+pub const ST_FS_DEPTH: Int = 816;
+
+pub const ST_SET_TAB: Int = 832;
+pub const ST_SET_THEME: Int = 840;
+pub const ST_SET_AUTO_TZ: Int = 848;
+pub const ST_SET_TZ: Int = 856;
+pub const ST_SET_MOTION: Int = 864;
+pub const ST_SET_CARD: Int = 872;
+
+pub const ST_TEL_TICK: Int = 896;
+pub const ST_TEL_TAB: Int = 904;
+
+pub const ST_NP_LEN: Int = 928;
+pub const ST_NP_CUR: Int = 936;
+pub const ST_NP_DIRTY: Int = 944;
+pub const ST_NP_SAVES: Int = 952;
+pub const ST_NP_BUF: Int = 1024;
+pub const ST_NP_MAX: Int = 1024;
+
 pub type FrSurf = struct {
     cw: Int,
     w: Int,

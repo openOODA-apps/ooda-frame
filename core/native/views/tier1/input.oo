@@ -1,0 +1,134 @@
+// # ooda-frame Tier-1 Native Input Handlers (Files, Settings, Telemetry, Notepad)
+//
+// Logline: Zero-alloc keyboard, click, and hover hit-testing for roles 5, 7, 8, and 14.
+// Setup: Pure --target x86_64-openooda --forbid-recursion; zero heap allocations.
+
+import "core/native/proto.oo";
+import "core/native/views/files.oo";
+import "core/native/views/settings.oo";
+import "core/native/views/telemetry.oo";
+import "core/native/views/notepad.oo";
+
+pub fn fr_tier1_hit_bi(st: Int, mode: Int, w: Int, h: Int, mx: Int, my: Int) -> Int {
+    if mode == 5 { return fr_notepad_hit(w, h, mx, my); }
+    if mode == 7 { return fr_files_hit(w, h, mx, my); }
+    if mode == 8 { return fr_telemetry_hit(w, h, mx, my); }
+    if mode == 14 { return fr_settings_hit(st, w, h, mx, my); }
+    return 0 - 1;
+}
+
+pub fn fr_tier1_key(st: Int, mode: Int, ch: Int) -> Int {
+    if mode == 5 {
+        let mut n: Int = ooda_sys_rd64(st, ST_NP_LEN);
+        let mut cur: Int = ooda_sys_rd64(st, ST_NP_CUR);
+        if cur > n { cur = n; }
+        if ch == 8 || ch == 127 {
+            if cur > 0 {
+                let mut i: Int = cur - 1;
+                while i + 1 < n {
+                    let _m: Int = ooda_sys_wr8(st, ST_NP_BUF + i, ooda_sys_rd8(st, ST_NP_BUF + i + 1));
+                    i = i + 1;
+                }
+                let _u: Int = ooda_sys_wr64(st, ST_NP_LEN, n - 1) | ooda_sys_wr64(st, ST_NP_CUR, cur - 1) |
+                    ooda_sys_wr64(st, ST_NP_DIRTY, 1);
+            }
+            return 1;
+        }
+        let ins: Int = if ch == 13 { 10 } else { ch };
+        if (ins == 10 || (ins >= 32 && ins <= 126)) && n < ST_NP_MAX {
+            let mut j: Int = n;
+            while j > cur {
+                let _m2: Int = ooda_sys_wr8(st, ST_NP_BUF + j, ooda_sys_rd8(st, ST_NP_BUF + j - 1));
+                j = j - 1;
+            }
+            let _w: Int = ooda_sys_wr8(st, ST_NP_BUF + cur, ins);
+            let _u2: Int = ooda_sys_wr64(st, ST_NP_LEN, n + 1) | ooda_sys_wr64(st, ST_NP_CUR, cur + 1) |
+                ooda_sys_wr64(st, ST_NP_DIRTY, 1);
+        }
+        return 1;
+    }
+    if mode == 8 {
+        let _t: Int = ooda_sys_wr64(st, ST_TEL_TICK, ooda_sys_rd64(st, ST_TEL_TICK) + 1);
+        return 1;
+    }
+    return 1;
+}
+
+fn fr_tier1_click_files(st: Int, hit: Int) -> Int {
+    if hit >= 0 && hit < 5 {
+        let _d: Int = ooda_sys_wr64(st, ST_FS_DIR, hit) | ooda_sys_wr64(st, ST_FS_SEL, 0) |
+            ooda_sys_wr64(st, ST_FS_DEPTH, 0);
+        return 1;
+    }
+    if hit >= 10 && hit < 16 {
+        let _s: Int = ooda_sys_wr64(st, ST_FS_SEL, hit - 10);
+        return 1;
+    }
+    if hit == 20 {
+        let dir: Int = ooda_sys_rd64(st, ST_FS_DIR) % 5;
+        let sel: Int = ooda_sys_rd64(st, ST_FS_SEL) % 6;
+        if (dir == 1 || dir == 2) && sel == 0 {
+            let _dp: Int = ooda_sys_wr64(st, ST_FS_DEPTH, 1);
+        }
+        return 1;
+    }
+    if hit == 21 {
+        let _dp2: Int = ooda_sys_wr64(st, ST_FS_DEPTH, 0);
+        return 1;
+    }
+    return 0;
+}
+
+fn fr_tier1_click_settings(st: Int, hit: Int) -> Int {
+    if hit >= 0 && hit < 4 {
+        let _t: Int = ooda_sys_wr64(st, ST_SET_TAB, hit);
+        return 1;
+    }
+    if hit >= 10 && hit < 13 {
+        let _th: Int = ooda_sys_wr64(st, ST_SET_THEME, hit - 10);
+        return 1;
+    }
+    if hit == 20 {
+        let cur: Int = ooda_sys_rd64(st, ST_SET_AUTO_TZ);
+        let _az: Int = ooda_sys_wr64(st, ST_SET_AUTO_TZ, if cur != 0 { 0 } else { 1 });
+        return 1;
+    }
+    if hit >= 30 && hit < 36 {
+        let _tz: Int = ooda_sys_wr64(st, ST_SET_TZ, hit - 30);
+        return 1;
+    }
+    if hit >= 40 && hit < 43 {
+        let _mt: Int = ooda_sys_wr64(st, ST_SET_MOTION, hit - 40);
+        return 1;
+    }
+    if hit >= 50 && hit < 54 {
+        let _cd: Int = ooda_sys_wr64(st, ST_SET_CARD, hit - 50);
+        return 1;
+    }
+    return 0;
+}
+
+pub fn fr_tier1_click(st: Int, mode: Int, w: Int, h: Int, cx: Int, cy: Int) -> Int {
+    let hit: Int = fr_tier1_hit_bi(st, mode, w, h, cx, cy);
+    if hit < 0 { return 0; }
+    if mode == 5 {
+        if hit == 0 {
+            let _z: Int = ooda_sys_wr64(st, ST_NP_LEN, 0) | ooda_sys_wr64(st, ST_NP_CUR, 0) |
+                ooda_sys_wr64(st, ST_NP_DIRTY, 1);
+        } else if hit == 1 {
+            fr_seed_notepad(st);
+        } else if hit == 2 {
+            let _sv: Int = ooda_sys_wr64(st, ST_NP_DIRTY, 0) |
+                ooda_sys_wr64(st, ST_NP_SAVES, ooda_sys_rd64(st, ST_NP_SAVES) + 1);
+        }
+        return 1;
+    }
+    if mode == 7 { return fr_tier1_click_files(st, hit); }
+    if mode == 8 {
+        let _tk: Int = ooda_sys_wr64(st, ST_TEL_TICK, ooda_sys_rd64(st, ST_TEL_TICK) + 1) |
+            ooda_sys_wr64(st, ST_PRESS_TTL, 5);
+        return 1;
+    }
+    if mode == 14 { return fr_tier1_click_settings(st, hit); }
+    return 0;
+}
