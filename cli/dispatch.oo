@@ -16,7 +16,7 @@ import "core/calc/extras.oo";
 import "core/pin/store.oo";
 
 fn cli_usage() {
-    println("ooda-frame v0.2.0 — AI-morphed universal native viewport");
+    println("ooda-frame v0.9.1 — AI-morphed universal native viewport");
     println("usage: ooda-frame run|render|morph|eval|conv|stats|pin|unpin|pins|about [args]");
     println("  run <file.oot> [--size WxH] [--tui] | render <file.oot> -o <out.ppm>");
     println("  morph <file.oot> <prompt>           | eval <expr> | conv <n> <u> <u> | stats <csv>");
@@ -121,7 +121,7 @@ pub fn frame_cli_dispatch(fs: &FsCap, fr: &FsReadCap, fw: &FsWriteCap, proc: &Pr
     }
     let sub: String = list_get(args, 0);
     if sub == "--version" || sub == "version" {
-        println("ooda-frame v0.9.0");
+        println("ooda-frame v0.9.1");
         return Ok(0);
     }
     if sub == "about" {

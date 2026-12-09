@@ -246,7 +246,7 @@ pub fn fr_paint_settings(s: UiNSurf, st: Int, w: Int, h: Int) {
             let cy: Int = 68 + ci * 32;
             let hov: Bool = mx >= rx + 8 && mx < rx + rw - 8 && my >= cy && my < cy + 30;
             ui_n_list_row(s, ((rx + 8) << 32) | (cy & 4294967295), ((rw - 16) << 32) | 30, ci, hov, ci == sel);
-            let lbl: String = if ci == 0 { "ooda-frame v0.9.0" } else if ci == 1 { "ooda-compositor" }
+            let lbl: String = if ci == 0 { "ooda-frame v0.9.1" } else if ci == 1 { "ooda-compositor" }
                 else if ci == 2 { "ooda-theme (41)" } else { "ooda-os kernel" };
             fr_text_clip(s, rpos, rsz, rx + 18, cy + 11, lbl, ui_n_pal(s.cw, 4));
             ci = ci + 1;
