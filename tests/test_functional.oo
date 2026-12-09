@@ -15,6 +15,7 @@ import "core/calc/eval.oo";
 import "core/calc/extras.oo";
 import "core/render/frame_paint.oo";
 import "core/runtime/tui_host.oo";
+import "core/runtime/win32_dib.oo";
 import "core/pin/store.oo";
 import "ooda-standard/fs/os/fs/fs.oo";
 
@@ -132,7 +133,12 @@ pub fn main(fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap, env: &EnvCap, _a
         path_exists(fr, gfx_ppm) && file_size(fr, gfx_ppm) > 768000 && tui_rc == 0,
         "2d + 3d panes validate, render to PPM, and run in TUI mode");
     n = n + test_consolidated_apps(fr, fw, proc, env, sbox);
-    println("PASS: " + n.to_string() + "/12 assertions");
-    if n == 12 { return Ok(0); }
+    let w32_px: List[Int] = [16711680, 65280];
+    let w32_ok: Bool = win32_pack_u64_str("STATIC", 0) == 73982225241171 &&
+        win32_px_pair(&w32_px, 2, 0) == ((65280 << 32) | 16711680) &&
+        win32_vk_to_evdev(27) == 1 && win32_vk_to_evdev(13) == 28;
+    n = n + ok(w32_ok, "win32_dib packs Win32 strings, 32bpp pixel pairs, and VK keycodes");
+    println("PASS: " + n.to_string() + "/13 assertions");
+    if n == 13 { return Ok(0); }
     return Err("functional suite failed");
 }

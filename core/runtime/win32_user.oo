@@ -1,0 +1,47 @@
+// # Win32 User32 Window Lifecycle Wrappers
+//
+// Logline: Wraps CreateWindowExA, ShowWindow, DestroyWindow, and Sleep behind pure-.oo pub fns.
+// Setup: Strictly <= 8 fns on this page; callers must hold FfiCap.
+// Beats:
+//   1. Open a top-level Win32 window with WS_OVERLAPPEDWINDOW | WS_VISIBLE.
+//   2. Expose win32_close_win and win32_sleep_ms wrappers.
+
+import "core/runtime/win32_dib.oo";
+
+@repr(C)
+type WinStr32 = struct { b0: u64, b1: u64, b2: u64, b3: u64 };
+
+extern "C" {
+    fn GetModuleHandleA(lpModuleName: u64) -> u64;
+    fn CreateWindowExA(ex_style: u32, cls: &WinStr32, title: &WinStr32, style: u32,
+        x: i32, y: i32, w: i32, h: i32, parent: u64, menu: u64, hinst: u64, param: u64) -> u64;
+    fn ShowWindow(hwnd: u64, nCmdShow: i32) -> i32;
+    fn DestroyWindow(hwnd: u64) -> i32;
+    fn Sleep(ms: u32) -> Void;
+}
+
+pub fn win32_open_win(ffi: &FfiCap, title: String, rw: Int, rh: Int) -> Int {
+    let hinst: u64 = GetModuleHandleA(0);
+    let cls: WinStr32 = WinStr32 {
+        b0: win32_pack_u64_str("STATIC", 0) as u64, b1: 0, b2: 0, b3: 0
+    };
+    let ttl: WinStr32 = WinStr32 {
+        b0: win32_pack_u64_str(title, 0) as u64, b1: win32_pack_u64_str(title, 8) as u64,
+        b2: win32_pack_u64_str(title, 16) as u64, b3: win32_pack_u64_str(title, 24) as u64
+    };
+    let hwnd: u64 = CreateWindowExA(0, &cls, &ttl, 281993216, 80, 80, rw as i32, rh as i32, 0, 0, hinst, 0);
+    if hwnd != (0 as u64) {
+        let _sw: i32 = ShowWindow(hwnd, 5);
+    }
+    return hwnd as Int;
+}
+
+pub fn win32_close_win(ffi: &FfiCap, hwnd: Int) {
+    if hwnd != 0 {
+        let _dw: i32 = DestroyWindow(hwnd as u64);
+    }
+}
+
+pub fn win32_sleep_ms(ffi: &FfiCap, ms: Int) {
+    Sleep(ms as u32);
+}

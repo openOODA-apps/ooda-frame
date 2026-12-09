@@ -1,0 +1,87 @@
+// # ooda-frame Native Win32 GUI Presenter
+//
+// Logline: Opens a native Win32 window, blits FrameCanvas pixels via StretchDIBits, and pumps PeekMessageA.
+// Setup: Imports win32_gdi.oo, win32_user.oo, win32_dib.oo; requires FfiCap.
+// Beats:
+//   1. Create a top-level Win32 window via win32_open_win.
+//   2. Paint FrameDoc to FrameCanvas and blit scanlines via win32_blit_hwnd.
+//   3. Pump PeekMessageA for keyboard/mouse/quit events and support bounded --smoke-ms runs.
+
+import "core/render/frame_paint.oo";
+import "core/runtime/state.oo";
+import "core/runtime/win32_dib.oo";
+import "core/runtime/win32_gdi.oo";
+import "core/runtime/win32_user.oo";
+
+@repr(C)
+type WinMsg = struct {
+    hwnd: u64, message: u32, pad0: u32, w_param: u64, l_param: i64,
+    time: u32, pt_x: i32, pt_y: i32, l_private: u32
+};
+
+extern "C" {
+    fn PeekMessageA(lpMsg: &mut WinMsg, hwnd: u64, min_f: u32, max_f: u32, rem: u32) -> i32;
+    fn TranslateMessage(lpMsg: &WinMsg) -> i32;
+    fn DispatchMessageA(lpMsg: &WinMsg) -> i64;
+    fn GetTickCount64() -> u64;
+}
+
+fn win32_handle_msg(proc: &ProcessCap, fr: &FsReadCap, fw: &FsWriteCap, env: &EnvCap,
+    st: &mut FrameRunState, msg: &WinMsg, rw: Int, rh: Int) {
+    let m: Int = msg.message as Int;
+    let wp: Int = msg.w_param as Int;
+    let lp: Int = msg.l_param as Int;
+    if m == 18 {
+        st.quit = true;
+    } else if m == 256 {
+        let k: Int = win32_vk_to_evdev(wp);
+        if k > 0 { frame_state_key(st, proc, fr, fw, env, k, ""); }
+    } else if m == 258 && wp >= 32 && wp <= 126 {
+        let ch: String = bytes_to_str(bytes_push(bytes_new(), wp));
+        frame_state_key(st, proc, fr, fw, env, 0, ch);
+    } else if m == 513 {
+        frame_state_click(st, rw, rh, lp & 65535, (lp >> 16) & 65535);
+    }
+}
+
+fn win32_pump(ffi: &FfiCap, proc: &ProcessCap, fr: &FsReadCap, fw: &FsWriteCap, env: &EnvCap,
+    st: &mut FrameRunState, rw: Int, rh: Int) {
+    let mut msg: WinMsg = WinMsg {
+        hwnd: 0, message: 0, pad0: 0, w_param: 0, l_param: 0,
+        time: 0, pt_x: 0, pt_y: 0, l_private: 0
+    };
+    let mut n: Int = 0;
+    while n < 64 && PeekMessageA(&mut msg, 0, 0, 0, 1) != (0 as i32) {
+        win32_handle_msg(proc, fr, fw, env, st, &msg, rw, rh);
+        let _t: i32 = TranslateMessage(&msg);
+        let _d: i64 = DispatchMessageA(&msg);
+        n = n + 1;
+    }
+}
+
+pub fn frame_run_win32(fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap,
+    env: &EnvCap, ffi: &FfiCap, doc: FrameDoc, dims: Int, smoke_ms: Int) -> Int {
+    let rw: Int = (dims >> 16) & 65535;
+    let rh: Int = dims & 65535;
+    let hwnd: Int = win32_open_win(ffi, doc.title, rw, rh);
+    if hwnd == 0 {
+        println("ooda-frame run: CreateWindowExA failed");
+        return 1;
+    }
+    let mut st: FrameRunState = frame_run_state_new(doc);
+    let t0: Int = GetTickCount64() as Int;
+    let mut blits: Int = 0;
+    while !st.quit {
+        let fc: FrameCanvas = if st.dirty { frame_paint_doc(fr, env, st.doc, rw, rh) } else { fc_new(1, 1, 0) };
+        let rc: Int = win32_blit_hwnd(ffi, hwnd, &fc, st.dirty);
+        if rc < 0 { break; }
+        blits = blits + rc;
+        st.dirty = false;
+        win32_pump(ffi, proc, fr, fw, env, &mut st, rw, rh);
+        if smoke_ms > 0 && ((GetTickCount64() as Int) - t0) >= smoke_ms { break; }
+        win32_sleep_ms(ffi, 16);
+    }
+    win32_close_win(ffi, hwnd);
+    if smoke_ms > 0 { println("win32_smoke_ok hwnd=" + hwnd.to_string() + " rows=" + blits.to_string()); }
+    return 0;
+}

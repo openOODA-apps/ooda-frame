@@ -1,0 +1,33 @@
+// # Win32 Target-Neutral Pixel & Keycode Helpers
+//
+// Logline: Provides target-neutral pixel-pair packing, string-word packing, and VK-to-evdev mapping.
+// Setup: Zero extern "C" symbols so Linux, OpenOODA, and Windows tests can import and verify it.
+// Beats:
+//   1. Pack ASCII string slices into 64-bit little-endian words for Win32 class/title buffers.
+//   2. Pack two 24-bit RGB pixels into one 64-bit word for 32bpp BI_RGB DIB scanlines.
+//   3. Map Win32 virtual keys (Esc, Backspace, Tab, Enter) to evdev keycodes.
+
+pub fn win32_pack_u64_str(s: String, off: Int) -> Int {
+    let n: Int = chars_len(s);
+    let mut v: Int = 0;
+    let mut i: Int = 0;
+    while i < 8 {
+        if off + i < n { v = v | ((byte_at(s, off + i) & 255) << (i * 8)); }
+        i = i + 1;
+    }
+    return v;
+}
+
+pub fn win32_px_pair(px: &List[Int], n: Int, idx: Int) -> Int {
+    let lo: Int = if idx < n { list_get(px, idx) & 16777215 } else { 0 };
+    let hi: Int = if idx + 1 < n { list_get(px, idx + 1) & 16777215 } else { 0 };
+    return (lo & 4294967295) | ((hi & 4294967295) << 32);
+}
+
+pub fn win32_vk_to_evdev(vk: Int) -> Int {
+    if vk == 27 { return 1; }
+    if vk == 8 { return 14; }
+    if vk == 9 { return 15; }
+    if vk == 13 { return 28; }
+    return 0;
+}

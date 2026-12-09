@@ -1,0 +1,89 @@
+// # Win32 GDI StretchDIBits Pixel Blitter
+//
+// Logline: Wraps GetDC, ReleaseDC, and StretchDIBits to blit FrameCanvas pixels to a Win32 HWND.
+// Setup: Requires FfiCap; uses <=512B Pix128 structs so Windows stack frames stay well below 4KB.
+// Beats:
+//   1. Acquire HWND DC via GetDC (returning -1 if window was destroyed).
+//   2. Pack 128-pixel chunks from List[Int] into 32bpp Pix128 DIB structs.
+//   3. Blit each 128-pixel chunk top-down via StretchDIBits(SRCCOPY) and release the DC.
+
+import "core/render/frame_paint.oo";
+import "core/runtime/win32_dib.oo";
+
+@repr(C)
+type BitmapInfo40 = struct {
+    bi_size: u32, bi_width: i32, bi_height: i32, bi_planes: u16, bi_bit_count: u16,
+    bi_compression: u32, bi_size_image: u32, bi_x_pels: i32, bi_y_pels: i32,
+    bi_clr_used: u32, bi_clr_important: u32
+};
+
+@repr(C)
+type Pix16 = struct {
+    p0: u64, p1: u64, p2: u64, p3: u64, p4: u64, p5: u64, p6: u64, p7: u64
+};
+
+@repr(C)
+type Pix64 = struct { q0: Pix16, q1: Pix16, q2: Pix16, q3: Pix16 };
+
+@repr(C)
+type Pix128 = struct { r0: Pix64, r1: Pix64 };
+
+extern "C" {
+    fn GetDC(hwnd: u64) -> u64;
+    fn ReleaseDC(hwnd: u64, hdc: u64) -> i32;
+    fn StretchDIBits(hdc: u64, xd: i32, yd: i32, wd: i32, hd: i32,
+        xs: i32, ys: i32, ws: i32, hs: i32, bits: &Pix128, bmi: &BitmapInfo40,
+        usage: u32, rop: u32) -> i32;
+}
+
+fn w32_pack16(px: &List[Int], n: Int, off: Int) -> Pix16 {
+    return Pix16 {
+        p0: win32_px_pair(px, n, off) as u64, p1: win32_px_pair(px, n, off + 2) as u64,
+        p2: win32_px_pair(px, n, off + 4) as u64, p3: win32_px_pair(px, n, off + 6) as u64,
+        p4: win32_px_pair(px, n, off + 8) as u64, p5: win32_px_pair(px, n, off + 10) as u64,
+        p6: win32_px_pair(px, n, off + 12) as u64, p7: win32_px_pair(px, n, off + 14) as u64
+    };
+}
+
+fn w32_pack64(px: &List[Int], n: Int, off: Int) -> Pix64 {
+    return Pix64 {
+        q0: w32_pack16(px, n, off), q1: w32_pack16(px, n, off + 16),
+        q2: w32_pack16(px, n, off + 32), q3: w32_pack16(px, n, off + 48)
+    };
+}
+
+fn w32_pack128(px: &List[Int], n: Int, off: Int) -> Pix128 {
+    return Pix128 {
+        r0: w32_pack64(px, n, off),
+        r1: w32_pack64(px, n, off + 64)
+    };
+}
+
+pub fn win32_blit_hwnd(ffi: &FfiCap, hwnd: Int, fc: &FrameCanvas, paint: Bool) -> Int {
+    let hdc: u64 = GetDC(hwnd as u64);
+    if hdc == (0 as u64) { return -1; }
+    let mut rows_ok: Int = 0;
+    if paint {
+        let n: Int = list_len(&fc.px);
+        let mut y: Int = 0;
+        while y < fc.h {
+            let mut x: Int = 0;
+            while x < fc.w {
+                let cw: Int = if fc.w - x > 128 { 128 } else { fc.w - x };
+                let bmi: BitmapInfo40 = BitmapInfo40 {
+                    bi_size: 40, bi_width: cw as i32, bi_height: -1, bi_planes: 1, bi_bit_count: 32,
+                    bi_compression: 0, bi_size_image: 0, bi_x_pels: 0, bi_y_pels: 0,
+                    bi_clr_used: 0, bi_clr_important: 0
+                };
+                let pix: Pix128 = w32_pack128(&fc.px, n, y * fc.w + x);
+                let rc: i32 = StretchDIBits(hdc, x as i32, y as i32, cw as i32, 1,
+                    0, 0, cw as i32, 1, &pix, &bmi, 0, 13369376);
+                if (rc as Int) > 0 { rows_ok = rows_ok + 1; }
+                x = x + 128;
+            }
+            y = y + 1;
+        }
+    }
+    let _rdc: i32 = ReleaseDC(hwnd as u64, hdc);
+    return rows_ok;
+}
