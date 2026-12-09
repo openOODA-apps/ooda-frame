@@ -1,4 +1,4 @@
-title=Pin Hub & Morph Launcher
+title=Apps
 theme=system
 layout=split_h
 caps=FsRead,FsWrite,Process,Env

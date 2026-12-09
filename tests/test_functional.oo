@@ -96,9 +96,9 @@ fn test_day1_pins(fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap, env: &EnvC
     let d_m2: FrameDoc = pa_calc_key(d_m1, "0", &mut mem, &tape, "MR");
     tape = pa_calc_tape(tape, "42", "=");
     let d_m3: FrameDoc = pa_calc_key(d_m2, "42", &mut mem, &tape, "=");
-    let calc_ok: Bool = cdoc.window == "float" && frame_doc_dims(cdoc, 0, false) == ((380 << 16) | 520) &&
+    let calc_ok: Bool = cdoc.window == "float" && frame_doc_dims(cdoc, 0, false) == ((380 << 16) | 580) &&
         mem == 42 && list_len(&tape) == 1 && list_get(d_m3.panes, 0).source == "42";
-    k = k + ok(calc_ok, "window=float, size=380x520, and calculator M+/MR/MC + tape work");
+    k = k + ok(calc_ok, "window=float, size=380x580, and calculator M+/MR/MC + tape work");
     let mut st: FrameRunState = frame_run_state_new(cdoc);
     st.timer_sec = pd_timer_btn(0, &mut st.timer_running, &mut st.timer_cd, "Start");
     frame_state_tick(&mut st, proc, fr, env, 3);
@@ -108,7 +108,7 @@ fn test_day1_pins(fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap, env: &EnvC
     let hub_d: FrameDoc = pd_hub_btn(cdoc, fr, fw, env, "Clock", &mut sw);
     let live_t: String = live_eval_source(proc, fr, env, "live:telemetry", "table");
     let live_p: String = live_eval_source(proc, fr, env, "live:pins", "table");
-    k = k + ok(sw_ok && sw && hub_d.title == "World Clock + Timer" &&
+    k = k + ok(sw_ok && sw && hub_d.title == "World Clock" &&
         str_contains(live_t, "METRIC") && str_contains(live_p, "calculator"),
         "stopwatch Start/Lap/tick, Pin Hub switch, and live:telemetry/pins work");
     return k;

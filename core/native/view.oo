@@ -7,159 +7,134 @@
 //   2. Computes 4-zone skeleton with <360px horizontal-to-vertical split collapse.
 //   3. Renders Calculator keypad/eval, procedural QOI Picture Viewer, and clipped System Monitor.
 
-import "ooda-standard/core/app/ui/term/render/font.oo";
 import "core/native/proto.oo";
+import "core/native/text.oo";
 
-fn fr_glyph_clip(s: FrSurf, cpos: Int, csz: Int, x: Int, y: Int, ch: Int, rgb: Int) {
-    let cx0: Int = cpos >> 32;
-    let cy0: Int = cpos & 4294967295;
-    let cx1: Int = cx0 + (csz >> 32);
-    let cy1: Int = cy0 + (csz & 4294967295);
-    let g: Int = font_glyph_value(ch);
-    let pk: Int = fr_pack(s.fmt, rgb);
-    let mut c: Int = 0;
-    while c < 5 {
-        let px: Int = x + c;
-        if px >= cx0 && px < cx1 {
-            let mut r: Int = 0;
-            while r < 7 {
-                let py: Int = y + r;
-                if py >= cy0 && py < cy1 && ((g >> (c * 8 + r)) & 1) != 0 {
-                    fr_put_raw(s, px, py, pk);
-                }
-                r = r + 1;
-            }
-        }
-        c = c + 1;
-    }
+fn fr_calc_key_ch(bi: Int) -> Int {
+    if bi == 0 { return 55; }
+    if bi == 1 { return 56; }
+    if bi == 2 { return 57; }
+    if bi == 3 { return 47; }
+    if bi == 4 { return 52; }
+    if bi == 5 { return 53; }
+    if bi == 6 { return 54; }
+    if bi == 7 { return 42; }
+    if bi == 8 { return 49; }
+    if bi == 9 { return 50; }
+    if bi == 10 { return 51; }
+    if bi == 11 { return 45; }
+    if bi == 12 { return 67; }
+    if bi == 13 { return 48; }
+    if bi == 14 { return 61; }
+    return 43;
 }
 
-fn fr_text_clip(s: FrSurf, cpos: Int, csz: Int, x: Int, y: Int, text: String, rgb: Int) {
-    let cx0: Int = cpos >> 32;
-    let cw: Int = csz >> 32;
-    let max_ch: Int = (cx0 + cw - x) / 6;
-    if max_ch <= 0 { return; }
-    let n: Int = bytes_len(text);
-    let lim: Int = if n > max_ch { if max_ch > 3 { max_ch - 3 } else { 0 } } else { n };
-    let mut i: Int = 0;
-    while i < lim {
-        fr_glyph_clip(s, cpos, csz, x + i * 6, y, byte_at(text, i), rgb);
-        i = i + 1;
-    }
-    if n > max_ch {
-        let mut d: Int = 0;
-        while d < 3 && lim + d < max_ch {
-            fr_glyph_clip(s, cpos, csz, x + (lim + d) * 6, y, 46, rgb);
-            d = d + 1;
-        }
-    }
-}
-
-fn fr_draw_int(s: FrSurf, cpos: Int, csz: Int, x: Int, y: Int, val: Int, rgb: Int) -> Int {
-    let mut xx: Int = x;
-    let mut v: Int = val;
-    if v < 0 {
-        fr_glyph_clip(s, cpos, csz, xx, y, 45, rgb);
-        xx = xx + 6;
-        v = 0 - v;
-    }
-    if v == 0 {
-        fr_glyph_clip(s, cpos, csz, xx, y, 48, rgb);
-        return xx + 6;
-    }
-    let mut div: Int = 1;
-    while v / div >= 10 { div = div * 10; }
-    while div > 0 {
-        fr_glyph_clip(s, cpos, csz, xx, y, 48 + ((v / div) % 10), rgb);
-        xx = xx + 6;
-        div = div / 10;
-    }
-    return xx;
-}
-
-fn fr_draw_hex(s: FrSurf, cpos: Int, csz: Int, x: Int, y: Int, val: Int, rgb: Int) {
-    let mut v: Int = val;
-    let mut xx: Int = x;
-    if v < 0 {
-        fr_glyph_clip(s, cpos, csz, xx, y, 45, rgb);
-        xx = xx + 6;
-        v = 0 - v;
-    }
-    fr_glyph_clip(s, cpos, csz, xx, y, 48, rgb);
-    fr_glyph_clip(s, cpos, csz, xx + 6, y, 120, rgb);
-    xx = xx + 12;
-    let mut sh: Int = 28;
-    let mut started: Bool = false;
-    while sh >= 0 {
-        let d: Int = (v >> sh) & 15;
-        if d != 0 || started || sh == 0 {
-            started = true;
-            fr_glyph_clip(s, cpos, csz, xx, y, if d < 10 { 48 + d } else { 87 + d }, rgb);
-            xx = xx + 6;
-        }
-        sh = sh - 4;
-    }
-}
-
-fn fr_paint_calc(s: FrSurf, st: Int, lx: Int, ly: Int, lw: Int, rx: Int, ry: Int, rw: Int) {
+fn fr_paint_calc_display(s: FrSurf, st: Int, dx: Int, dy: Int, dw: Int, dh: Int) {
+    let card: Int = fr_pal(s.cw, 1);
+    let border: Int = fr_pal(s.cw, 3);
     let fg: Int = fr_pal(s.cw, 4);
-    let acc: Int = fr_pal(s.cw, 6);
     let mut_c: Int = fr_pal(s.cw, 5);
-    let card: Int = fr_pal(s.cw, 2);
-    let lpos: Int = ((lx + 6) << 32) | ((ly + 6) & 4294967295);
-    let lsz: Int = ((lw - 12) << 32) | 220;
-    fr_text_clip(s, lpos, lsz, lx + 8, ly + 8, "EXPRESSION", acc);
+    let acc: Int = fr_pal(s.cw, 6);
+    fr_rrect_fill(s, dx, dy, dw, dh, 8, card);
+    fr_rrect_border(s, dx, dy, dw, dh, 8, border);
+    let cpos: Int = ((dx + 12) << 32) | ((dy + 6) & 4294967295);
+    let csz: Int = ((dw - 24) << 32) | ((dh - 12) & 4294967295);
     let elen: Int = ooda_sys_rd64(st, ST_EXPR_LEN);
     if elen <= 0 {
-        fr_glyph_clip(s, lpos, lsz, lx + 8, ly + 24, 48, fg);
+        fr_glyph_clip(s, cpos, csz, dx + 16, dy + 14, 48, mut_c);
     } else {
         let mut ei: Int = 0;
-        while ei < elen && ei < 48 && ei * 6 < lw - 20 {
-            fr_glyph_clip(s, lpos, lsz, lx + 8 + ei * 6, ly + 24, ooda_sys_rd8(st, ST_EXPR_BUF + ei), fg);
+        while ei < elen && ei < 48 && ei * 6 < dw - 32 {
+            fr_glyph_clip(s, cpos, csz, dx + 16 + ei * 6, dy + 14, ooda_sys_rd8(st, ST_EXPR_BUF + ei), mut_c);
             ei = ei + 1;
         }
     }
     if ooda_sys_rd64(st, ST_ERR) != 0 {
-        fr_text_clip(s, lpos, lsz, lx + 8, ly + 42, "= ERR", acc);
+        fr_text_clip(s, cpos, csz, dx + 16, dy + 38, "ERR", acc);
     } else if ooda_sys_rd64(st, ST_HAS_RES) != 0 {
         let rv: Int = ooda_sys_rd64(st, ST_RES_VAL);
-        fr_text_clip(s, lpos, lsz, lx + 8, ly + 42, "=", acc);
-        let _nx: Int = fr_draw_int(s, lpos, lsz, lx + 20, ly + 42, rv, acc);
-        fr_text_clip(s, lpos, lsz, lx + 8, ly + 58, "HEX:", mut_c);
-        fr_draw_hex(s, lpos, lsz, lx + 38, ly + 58, rv, fg);
+        let _nx: Int = fr_draw_int_2x(s, cpos, csz, dx + 16, dy + 34, rv, fg);
+        fr_text_clip(s, cpos, csz, dx + 16, dy + 78, "HEX", mut_c);
+        fr_draw_hex(s, cpos, csz, dx + 40, dy + 78, rv, fg);
     } else {
-        fr_text_clip(s, lpos, lsz, lx + 8, ly + 42, "= ...", acc);
+        fr_text_clip(s, cpos, csz, dx + 16, dy + 38, "...", mut_c);
     }
-    fr_text_clip(s, lpos, lsz, lx + 8, ly + 76, "MEM:", mut_c);
+    let mx: Int = dx + dw - 96;
+    fr_text_clip(s, cpos, csz, mx, dy + 78, "MEM", mut_c);
     if ooda_sys_rd64(st, ST_HAS_MEM) != 0 {
-        let _mx: Int = fr_draw_int(s, lpos, lsz, lx + 38, ly + 76, ooda_sys_rd64(st, ST_MEM_VAL), acc);
+        let _mx: Int = fr_draw_int(s, cpos, csz, mx + 24, dy + 78, ooda_sys_rd64(st, ST_MEM_VAL), acc);
     } else {
-        fr_text_clip(s, lpos, lsz, lx + 38, ly + 76, "0", mut_c);
+        fr_text_clip(s, cpos, csz, mx + 24, dy + 78, "0", mut_c);
     }
-    fr_text_clip(s, lpos, lsz, lx + 8, ly + 96, "TAPE (last 4)", acc);
-    let tc: Int = ooda_sys_rd64(st, ST_TAPE_CNT);
-    let mut ti: Int = 0;
-    while ti < tc && ti < 4 {
-        let _tx: Int = fr_draw_int(s, lpos, lsz, lx + 8, ly + 112 + ti * 14, ooda_sys_rd64(st, ST_TAPE_BUF + ti * 8), fg);
-        ti = ti + 1;
-    }
-    fr_text_clip(s, lpos, lsz, lx + 8, ly + 174, "0-9 +-*/= C m:M+ x:MC", mut_c);
-    let bw: Int = (rw - 28) / 4;
+}
+
+fn fr_paint_calc_keypad(s: FrSurf, rx: Int, ky: Int, rw: Int, kh: Int, compact: Bool) {
+    let bg: Int = fr_pal(s.cw, 0);
+    let card: Int = fr_pal(s.cw, 1);
+    let card2: Int = fr_pal(s.cw, 2);
+    let border: Int = fr_pal(s.cw, 3);
+    let fg: Int = fr_pal(s.cw, 4);
+    let acc: Int = fr_pal(s.cw, 6);
+    fr_rrect_fill(s, rx, ky, rw, kh, 8, card);
+    fr_rrect_border(s, rx, ky, rw, kh, 8, border);
+    let bw: Int = (rw - 58) / 4;
+    let mut bh: Int = (kh - 58) / 4;
+    if !compact && bh > 56 { bh = 56; }
+    if bw <= 0 || bh <= 0 { return; }
+    let gx0: Int = rx + (rw - (4 * bw + 30)) / 2;
+    let gy0: Int = ky + (kh - (4 * bh + 30)) / 2;
     let mut bi: Int = 0;
     while bi < 16 {
-        let bx: Int = rx + 8 + (bi % 4) * (bw + 4);
-        let by: Int = ry + 26 + (bi / 4) * 30;
-        let bg_b: Int = if (bi % 4) == 3 || bi == 14 { acc } else { card };
-        let fg_b: Int = if (bi % 4) == 3 || bi == 14 { fr_pal(s.cw, 0) } else { fg };
-        fr_fill_rect(s, bx, by, bw, 24, bg_b);
-        fr_draw_border(s, bx, by, bw, 24, fr_pal(s.cw, 3));
-        let kch: Int = if bi == 0 { 55 } else if bi == 1 { 56 } else if bi == 2 { 57 }
-            else if bi == 3 { 47 } else if bi == 4 { 52 } else if bi == 5 { 53 }
-            else if bi == 6 { 54 } else if bi == 7 { 42 } else if bi == 8 { 49 }
-            else if bi == 9 { 50 } else if bi == 10 { 51 } else if bi == 11 { 45 }
-            else if bi == 12 { 67 } else if bi == 13 { 48 } else if bi == 14 { 61 } else { 43 };
-        fr_glyph_clip(s, (bx << 32) | by, (bw << 32) | 24, bx + bw / 2 - 2, by + 8, kch, fg_b);
+        let bx: Int = gx0 + (bi % 4) * (bw + 10);
+        let by: Int = gy0 + (bi / 4) * (bh + 10);
+        let is_acc: Bool = (bi % 4) == 3 || bi == 14;
+        let bg_b: Int = if is_acc { acc } else { card2 };
+        let fg_b: Int = if is_acc { bg } else if bi == 12 { acc } else { fg };
+        let bd_b: Int = if is_acc { acc } else { border };
+        fr_rrect_fill(s, bx, by, bw, bh, 6, bg_b);
+        fr_rrect_border(s, bx, by, bw, bh, 6, bd_b);
+        let bpos: Int = (bx << 32) | (by & 4294967295);
+        let bsz: Int = (bw << 32) | (bh & 4294967295);
+        fr_glyph_2x(s, bpos, bsz, bx + bw / 2 - 5, by + bh / 2 - 7, fr_calc_key_ch(bi), fg_b);
         bi = bi + 1;
+    }
+}
+
+fn fr_paint_calc_tape(s: FrSurf, st: Int, tx: Int, ty: Int, tw: Int, th: Int) {
+    if th < 36 { return; }
+    let card: Int = fr_pal(s.cw, 1);
+    let border: Int = fr_pal(s.cw, 3);
+    let fg: Int = fr_pal(s.cw, 4);
+    let mut_c: Int = fr_pal(s.cw, 5);
+    fr_rrect_fill(s, tx, ty, tw, th, 8, card);
+    fr_rrect_border(s, tx, ty, tw, th, 8, border);
+    let tpos: Int = ((tx + 12) << 32) | ((ty + 6) & 4294967295);
+    let tsz: Int = ((tw - 24) << 32) | ((th - 12) & 4294967295);
+    fr_text_clip(s, tpos, tsz, tx + 16, ty + 10, "History", mut_c);
+    let tc: Int = ooda_sys_rd64(st, ST_TAPE_CNT);
+    let mut ti: Int = 0;
+    while ti < tc && ti < 4 && 28 + ti * 15 + 7 < th - 6 {
+        let ry: Int = ty + 28 + ti * 15;
+        let _tx: Int = fr_draw_int(s, tpos, tsz, tx + 16, ry, ooda_sys_rd64(st, ST_TAPE_BUF + ti * 8), fg);
+        ti = ti + 1;
+    }
+}
+
+fn fr_paint_calc(s: FrSurf, st: Int, w: Int, h: Int) {
+    let compact: Bool = w <= 480;
+    if compact {
+        let cw_card: Int = w - 28;
+        fr_paint_calc_display(s, st, 14, 14, cw_card, 104);
+        fr_paint_calc_keypad(s, 14, 128, cw_card, 268, true);
+        fr_paint_calc_tape(s, st, 14, 406, cw_card, h - 420);
+    } else {
+        let cw_card: Int = w - 28;
+        let lw: Int = cw_card * 42 / 100;
+        let rx: Int = 14 + lw + 10;
+        let rw: Int = w - 14 - rx;
+        fr_paint_calc_display(s, st, 14, 14, lw, 104);
+        fr_paint_calc_tape(s, st, 14, 128, lw, h - 142);
+        fr_paint_calc_keypad(s, rx, 14, rw, h - 28, false);
     }
 }
 
@@ -218,35 +193,25 @@ pub fn fr_view_paint(st: Int, cw: Int, w: Int, h: Int, fmt: Int) {
     let bg: Int = fr_pal(cw, 0);
     let card: Int = fr_pal(cw, 1);
     let border: Int = fr_pal(cw, 3);
-    let fg: Int = fr_pal(cw, 4);
-    let mut_c: Int = fr_pal(cw, 5);
-    let acc: Int = fr_pal(cw, 6);
     fr_fill_rect(s, 0, 0, w, h, bg);
-    fr_fill_rect(s, 0, 0, w, 28, card);
-    fr_fill_rect(s, 0, 28, w, 1, border);
     let mode: Int = ooda_sys_rd64(st, ST_MODE) % 3;
-    let title: String = if mode == 0 { "ooda-frame : Calculator" }
-        else if mode == 1 { "ooda-frame : Picture Viewer" } else { "ooda-frame : System Monitor" };
-    fr_text_clip(s, (8 << 32) | 4, ((w - 110) << 32) | 20, 10, 10, title, fg);
-    let tw: Int = if w > 300 { 92 } else { 64 };
-    fr_fill_rect(s, w - tw - 8, 4, tw, 20, acc);
-    fr_text_clip(s, ((w - tw - 6) << 32) | 4, ((tw - 4) << 32) | 20, w - tw - 2, 10, "Tab:Mode", bg);
-    let narrow: Bool = w < 360;
-    let bw: Int = w - 20;
-    let bh: Int = h - 58;
+    if mode == 0 {
+        fr_paint_calc(s, st, w, h);
+        return;
+    }
+    let narrow: Bool = w <= 480;
+    let bw: Int = w - 28;
+    let bh: Int = h - 28;
     let lw: Int = if narrow { bw } else { bw * 38 / 100 };
-    let lh: Int = if narrow { bh * 40 / 100 } else { bh };
-    let rx: Int = if narrow { 10 } else { 10 + lw + 8 };
-    let ry: Int = if narrow { 36 + lh + 8 } else { 36 };
-    let rw: Int = if narrow { bw } else { w - 10 - rx };
-    let rh: Int = if narrow { h - 24 - ry } else { bh };
-    fr_fill_rect(s, 10, 36, lw, lh, card);
-    fr_draw_border(s, 10, 36, lw, lh, mut_c);
-    fr_fill_rect(s, rx, ry, rw, rh, card);
-    fr_draw_border(s, rx, ry, rw, rh, mut_c);
-    if mode == 0 { fr_paint_calc(s, st, 10, 36, lw, rx, ry, rw); }
-    else if mode == 1 { fr_paint_viewer(s, st, (10 << 42) | (36 << 21) | lw, (rx << 32) | ry, (rw << 32) | rh); }
-    else { fr_paint_monitor(s, 10, 36, lw, rx, ry, rw); }
-    fr_fill_rect(s, 0, h - 20, w, 20, card);
-    fr_text_clip(s, (8 << 32) | (h - 18), ((w - 16) << 32) | 16, 10, h - 13, "theme=system  clip=strict  v0.2.0", mut_c);
+    let lh: Int = if narrow { bh * 36 / 100 } else { bh };
+    let rx: Int = if narrow { 14 } else { 14 + lw + 10 };
+    let ry: Int = if narrow { 14 + lh + 10 } else { 14 };
+    let rw: Int = if narrow { bw } else { w - 14 - rx };
+    let rh: Int = if narrow { h - 14 - ry } else { bh };
+    fr_rrect_fill(s, 14, 14, lw, lh, 8, card);
+    fr_rrect_border(s, 14, 14, lw, lh, 8, border);
+    fr_rrect_fill(s, rx, ry, rw, rh, 8, card);
+    fr_rrect_border(s, rx, ry, rw, rh, 8, border);
+    if mode == 1 { fr_paint_viewer(s, st, (14 << 42) | (14 << 21) | lw, (rx << 32) | ry, (rw << 32) | rh); }
+    else { fr_paint_monitor(s, 14, 14, lw, rx, ry, rw); }
 }

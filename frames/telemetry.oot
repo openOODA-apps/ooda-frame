@@ -1,4 +1,4 @@
-title=System Telemetry (Live)
+title=System Telemetry
 theme=nord
 layout=grid
 caps=FsRead,Process,Env

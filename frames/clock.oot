@@ -1,4 +1,4 @@
-title=World Clock + Timer
+title=World Clock
 theme=system
 layout=split_h
 caps=FsRead,Process,Env

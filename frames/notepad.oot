@@ -1,4 +1,4 @@
-title=Notepad (Frame Pin)
+title=Notepad
 theme=system
 layout=split_h
 caps=FsRead,Env

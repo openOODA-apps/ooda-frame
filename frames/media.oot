@@ -1,4 +1,4 @@
-title=Media Viewer (Frame Pin)
+title=Media
 theme=system
 layout=split_h
 caps=FsRead,Env

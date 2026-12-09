@@ -1,4 +1,4 @@
-title=Fleet Node Monitor
+title=Fleet Monitor
 theme=system
 layout=split_h
 caps=FsRead,Process,Env

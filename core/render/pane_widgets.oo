@@ -16,7 +16,7 @@ import "ooda-standard/core/app/ui/layout/split.oo";
 fn ctrl_max_tok_len(toks: &List[String]) -> Int {
     let mut mx: Int = 1;
     let mut i: Int = 0;
-    while i < list_len(toks) && i < 16 {
+    while i < list_len(toks) && i < 24 {
         let l: Int = chars_len(list_get(toks, i));
         if l > mx { mx = l; }
         i = i + 1;
@@ -38,18 +38,23 @@ pub fn paint_controls_pane(c: &mut FrameCanvas, pal: FramePalette, r: UiRect, p:
     }
     if n < cols { cols = n; }
     let bw: Int = (r.w - 24 - (cols - 1) * 6) / cols;
-    let bh: Int = 24;
+    let rows: Int = (n + cols - 1) / cols;
+    let compact_y: Bool = rows > 4 || r.h < 36 + rows * 30;
+    let gy: Int = if compact_y { 4 } else { 6 };
+    let mut bh: Int = if compact_y { (r.h - 36 - (rows - 1) * gy) / rows } else { 24 };
+    if bh > 24 { bh = 24; }
+    if bh < 14 { bh = 14; }
     let mut i: Int = 0;
-    while i < n && i < 16 {
+    while i < n && i < 24 {
         let bx: Int = r.x + 12 + (i % cols) * (bw + 6);
-        let by: Int = r.y + 32 + (i / cols) * (bh + 6);
-        if by + bh < r.y + r.h - 4 && bw >= 12 {
+        let by: Int = r.y + 30 + (i / cols) * (bh + gy);
+        if by + bh <= r.y + r.h - 4 && bw >= 12 {
             let lbl: String = list_get(&toks, i);
-            fc_sdf_rrect_fill(c, bx, by, bw, bh, 8, pal.bg);
-            fc_sdf_rrect_stroke(c, bx, by, bw, bh, 8, pal.accent);
+            fc_sdf_rrect_fill(c, bx, by, bw, bh, 6, pal.bg);
+            fc_sdf_rrect_stroke(c, bx, by, bw, bh, 6, pal.accent);
             let tw: Int = chars_len(lbl) * 6;
             let tx: Int = if tw < bw - 8 { bx + (bw - tw) / 2 } else { bx + 4 };
-            fc_draw_text_ellip(c, tx, by + 8, bw - 8, lbl, pal.fg, 1);
+            fc_draw_text_ellip(c, tx, by + (bh - 7) / 2, bw - 8, lbl, pal.fg, 1);
         }
         i = i + 1;
     }

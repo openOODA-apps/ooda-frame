@@ -19,8 +19,8 @@ pub type FrameSkeleton = struct {
 pub fn frame_skeleton_rects(w: Int, h: Int, show_morph: Bool) -> FrameSkeleton {
     let sw: Int = if w < 160 { 160 } else { w };
     let sh: Int = if h < 120 { 120 } else { h };
-    let hh: Int = if sw < 420 { 38 } else { 46 };
-    let fh: Int = 26;
+    let hh: Int = if sw < 420 { 38 } else { 42 };
+    let fh: Int = if show_morph { 26 } else { 0 };
     let mh: Int = if show_morph { 32 } else { 0 };
     let mut bh: Int = sh - hh - fh - mh;
     if bh < 40 { bh = 40; }

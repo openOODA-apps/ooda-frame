@@ -1,4 +1,4 @@
-title=Files (Frame Pin)
+title=Files
 theme=system
 layout=split_h
 caps=FsRead,Env

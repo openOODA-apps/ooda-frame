@@ -5,7 +5,9 @@
 // Beats:
 //   1. Mirror CW_* mailbox and CW_PAL_BASE offsets from ooda-compositor.
 //   2. Define private 4 KiB state VMO offsets for calculator expression, result, and viewer tab/zoom.
-//   3. Provide bounds-checked fr_put_raw, fr_fill_rect, and fr_draw_border via FrSurf.
+//   3. Provide bounds-checked fr_put_raw, fr_fill_rect, fr_rrect_fill/border, and 2x glyph helpers.
+
+import "ooda-standard/core/app/ui/term/render/font.oo";
 
 pub const NT_VMO_BASE: Int = 2199023255552;
 pub const CW_VMO_SZ: Int = 4194304;
@@ -104,4 +106,113 @@ pub fn fr_draw_border(s: FrSurf, x: Int, y: Int, rw: Int, rh: Int, rgb: Int) {
     fr_fill_rect(s, x, y + rh - 1, rw, 1, rgb);
     fr_fill_rect(s, x, y, 1, rh, rgb);
     fr_fill_rect(s, x + rw - 1, y, 1, rh, rgb);
+}
+
+fn fr_rrect_inset(k: Int, r: Int) -> Int {
+    if k < 0 || k >= r { return 0; }
+    let oy: Int = 2 * (r - 1 - k) + 1;
+    let lim: Int = 4 * r * r - oy * oy;
+    let mut ox: Int = r - 1;
+    while ox >= 0 && (2 * ox + 1) * (2 * ox + 1) > lim {
+        ox = ox - 1;
+    }
+    return if ox < 0 { r } else { r - 1 - ox };
+}
+
+pub fn fr_rrect_fill(s: FrSurf, x: Int, y: Int, rw: Int, rh: Int, rad: Int, rgb: Int) {
+    if rw <= 0 || rh <= 0 { return; }
+    let mut r: Int = if rad < 0 { 0 } else { rad };
+    if r * 2 > rw { r = rw / 2; }
+    if r * 2 > rh { r = rh / 2; }
+    if r <= 0 {
+        fr_fill_rect(s, x, y, rw, rh, rgb);
+        return;
+    }
+    fr_fill_rect(s, x, y + r, rw, rh - 2 * r, rgb);
+    let mut k: Int = 0;
+    while k < r {
+        let ins: Int = fr_rrect_inset(k, r);
+        let span: Int = rw - 2 * ins;
+        if span > 0 {
+            fr_fill_rect(s, x + ins, y + k, span, 1, rgb);
+            fr_fill_rect(s, x + ins, y + rh - 1 - k, span, 1, rgb);
+        }
+        k = k + 1;
+    }
+}
+
+pub fn fr_rrect_border(s: FrSurf, x: Int, y: Int, rw: Int, rh: Int, rad: Int, rgb: Int) {
+    if rw <= 1 || rh <= 1 { return; }
+    let mut r: Int = if rad < 0 { 0 } else { rad };
+    if r * 2 > rw { r = rw / 2; }
+    if r * 2 > rh { r = rh / 2; }
+    if r <= 0 {
+        fr_draw_border(s, x, y, rw, rh, rgb);
+        return;
+    }
+    fr_fill_rect(s, x, y + r, 1, rh - 2 * r, rgb);
+    fr_fill_rect(s, x + rw - 1, y + r, 1, rh - 2 * r, rgb);
+    let i0: Int = fr_rrect_inset(0, r);
+    if rw - 2 * i0 > 0 {
+        fr_fill_rect(s, x + i0, y, rw - 2 * i0, 1, rgb);
+        fr_fill_rect(s, x + i0, y + rh - 1, rw - 2 * i0, 1, rgb);
+    }
+    let mut k: Int = 1;
+    while k < r {
+        let ins: Int = fr_rrect_inset(k, r);
+        let pins: Int = fr_rrect_inset(k - 1, r);
+        let edge_w: Int = if pins > ins + 1 { pins - ins } else { 1 };
+        fr_fill_rect(s, x + ins, y + k, edge_w, 1, rgb);
+        fr_fill_rect(s, x + rw - ins - edge_w, y + k, edge_w, 1, rgb);
+        fr_fill_rect(s, x + ins, y + rh - 1 - k, edge_w, 1, rgb);
+        fr_fill_rect(s, x + rw - ins - edge_w, y + rh - 1 - k, edge_w, 1, rgb);
+        k = k + 1;
+    }
+}
+
+pub fn fr_glyph_2x(s: FrSurf, cpos: Int, csz: Int, x: Int, y: Int, ch: Int, rgb: Int) {
+    let cx0: Int = cpos >> 32;
+    let cy0: Int = cpos & 4294967295;
+    let cx1: Int = cx0 + (csz >> 32);
+    let cy1: Int = cy0 + (csz & 4294967295);
+    let g: Int = font_glyph_value(ch);
+    let pk: Int = fr_pack(s.fmt, rgb);
+    let mut c: Int = 0;
+    while c < 5 {
+        let mut r: Int = 0;
+        while r < 7 {
+            if ((g >> (c * 8 + r)) & 1) != 0 {
+                let px: Int = x + c * 2;
+                let py: Int = y + r * 2;
+                if px >= cx0 && px < cx1 && py >= cy0 && py < cy1 { fr_put_raw(s, px, py, pk); }
+                if px + 1 >= cx0 && px + 1 < cx1 && py >= cy0 && py < cy1 { fr_put_raw(s, px + 1, py, pk); }
+                if px >= cx0 && px < cx1 && py + 1 >= cy0 && py + 1 < cy1 { fr_put_raw(s, px, py + 1, pk); }
+                if px + 1 >= cx0 && px + 1 < cx1 && py + 1 >= cy0 && py + 1 < cy1 { fr_put_raw(s, px + 1, py + 1, pk); }
+            }
+            r = r + 1;
+        }
+        c = c + 1;
+    }
+}
+
+pub fn fr_draw_int_2x(s: FrSurf, cpos: Int, csz: Int, x: Int, y: Int, val: Int, rgb: Int) -> Int {
+    let mut xx: Int = x;
+    let mut v: Int = val;
+    if v < 0 {
+        fr_glyph_2x(s, cpos, csz, xx, y, 45, rgb);
+        xx = xx + 12;
+        v = 0 - v;
+    }
+    if v == 0 {
+        fr_glyph_2x(s, cpos, csz, xx, y, 48, rgb);
+        return xx + 12;
+    }
+    let mut div: Int = 1;
+    while v / div >= 10 { div = div * 10; }
+    while div > 0 {
+        fr_glyph_2x(s, cpos, csz, xx, y, 48 + ((v / div) % 10), rgb);
+        xx = xx + 12;
+        div = div / 10;
+    }
+    return xx;
 }

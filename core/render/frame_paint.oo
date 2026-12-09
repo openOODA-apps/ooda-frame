@@ -22,23 +22,11 @@ fn paint_header_bar(c: &mut FrameCanvas, pal: FramePalette, sk: FrameSkeleton, d
     let hh: Int = sk.header.h;
     fc_fill_rect(c, sk.header.x, sk.header.y, sk.header.w, hh, pal.surface);
     fc_fill_rect(c, 0, hh - 1, c.w, 1, pal.border);
-    let cy: Int = (hh - 20) / 2;
     let ty: Int = (hh - 7) / 2;
-    fc_sdf_rrect_fill(c, 12, cy, 82, 20, 999, pal.bg);
-    fc_sdf_rrect_stroke(c, 12, cy, 82, 20, 999, pal.border);
-    fc_draw_text_ellip(c, 23, ty, 60, "ooda-frame", pal.accent, 1);
-    let pill_txt: String = "[" + doc.caps + "]";
-    let pw: Int = chars_len(pill_txt) * 6 + 22;
-    let px: Int = c.w - pw - 12;
-    if px > 106 {
-        fc_sdf_rrect_fill(c, px, cy, pw, 20, 999, pal.bg);
-        fc_sdf_rrect_stroke(c, px, cy, pw, 20, 999, pal.accent);
-        fc_draw_text_ellip(c, px + 11, ty, pw - 22, pill_txt, pal.accent, 1);
-    }
-    let avail: Int = if px > 126 { px - 114 } else { c.w - 114 };
+    let avail: Int = if c.w > 32 { c.w - 32 } else { c.w };
     let tw: Int = chars_len(doc.title) * 6;
-    let tx: Int = if tw < avail { (c.w - tw) / 2 } else { 104 };
-    fc_draw_text_ellip(c, if tx < 104 { 104 } else { tx }, ty, avail, doc.title, pal.fg, 1);
+    let tx: Int = if tw < avail { (c.w - tw) / 2 } else { 16 };
+    fc_draw_text_ellip(c, if tx < 16 { 16 } else { tx }, ty, avail, doc.title, pal.fg, 1);
 }
 
 fn paint_pane_box(c: &mut FrameCanvas, pal: FramePalette, r: UiRect, title: String, focused: Bool) {
@@ -129,7 +117,7 @@ pub fn frame_paint_doc(fr: &FsReadCap, env: &EnvCap, doc: FrameDoc, w: Int, h: I
     while i < list_len(doc.panes) && i < list_len(&rects) {
         let p: FramePane = list_get(doc.panes, i);
         let r: UiRect = list_get(&rects, i);
-        paint_pane_box(&mut c, pal, r, p.id + " [" + p.kind + "]", i == 0);
+        paint_pane_box(&mut c, pal, r, p.id, i == 0);
         if p.kind == "calc" { paint_calc_pane(&mut c, pal, r, p); }
         else if p.kind == "controls" { paint_controls_pane(&mut c, pal, r, p); }
         else if p.kind == "table" { paint_table_pane(&mut c, pal, r, p); }
@@ -137,10 +125,12 @@ pub fn frame_paint_doc(fr: &FsReadCap, env: &EnvCap, doc: FrameDoc, w: Int, h: I
         i = i + 1;
     }
     fc_set_clip(&mut c, 0, 0, c.w, c.h);
-    fc_fill_rect(&mut c, sk.footer.x, sk.footer.y, sk.footer.w, sk.footer.h, pal.surface);
-    fc_fill_rect(&mut c, 0, sk.footer.y, c.w, 1, pal.border);
-    fc_draw_text_ellip(&mut c, 12, sk.footer.y + 9, c.w - 24,
-        "[Ctrl+M] Morph  [Ctrl+P] Pin  [Tab] Focus  [Esc] Close  |  theme: " + pal.name, pal.muted, 1);
+    if sk.footer.h > 0 {
+        fc_fill_rect(&mut c, sk.footer.x, sk.footer.y, sk.footer.w, sk.footer.h, pal.surface);
+        fc_fill_rect(&mut c, 0, sk.footer.y, c.w, 1, pal.border);
+        fc_draw_text_ellip(&mut c, 12, sk.footer.y + 9, c.w - 24,
+            "[Ctrl+M] Morph  [Ctrl+P] Pin  [Tab] Focus  [Esc] Close  |  theme: " + pal.name, pal.muted, 1);
+    }
     return c;
 }
 

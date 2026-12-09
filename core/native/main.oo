@@ -43,8 +43,10 @@ pub fn main(_fr: &FsReadCap, _rn: &RandCap) -> Int {
     let st: Int = if st_vmo >= 8 { ooda_sys_vmo_map(st_vmo, 0, 0, 4096, 3) } else { 0 - 1 };
     if cw >= NT_VMO_BASE && st >= NT_VMO_BASE && ooda_sys_rd64(cw, 0) == CW_MAGIC {
         let role: Int = ooda_sys_rd64(cw, CW_AP_ROLE);
-        let _m: Int = ooda_sys_wr64(st, ST_MODE, if role >= 0 && role <= 2 { role } else { 0 });
+        let init_mode: Int = if role >= 0 && role <= 2 { role } else { 0 };
+        let _m: Int = ooda_sys_wr64(st, ST_MODE, init_mode);
         let _z: Int = ooda_sys_wr64(st, ST_ZOOM, 1);
+        if init_mode == 0 { fr_seed_calc(st); }
         let mut kseq: Int = ooda_sys_rd64(cw, CW_KEY_SEQ);
         let mut cseq: Int = ooda_sys_rd64(cw, CW_CLK_SEQ);
         let mut dim_last: Int = 0 - 1;

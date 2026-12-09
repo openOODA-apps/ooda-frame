@@ -1,0 +1,101 @@
+// # ooda-frame Native Clipped Text & Integer/Hex Helpers
+//
+// Logline: Draws 5x7 font_glyph_value text, integers, and hex values with packed clip rects.
+// Setup: Pure --target x86_64-openooda --forbid-recursion; zero heap allocations.
+// Beats:
+//   1. Clipped 5x7 glyph blitter and ellipsis-truncating string renderer.
+//   2. Iterative decimal integer and 0x-prefixed hex formatters without string allocation.
+
+import "ooda-standard/core/app/ui/term/render/font.oo";
+import "core/native/proto.oo";
+
+pub fn fr_glyph_clip(s: FrSurf, cpos: Int, csz: Int, x: Int, y: Int, ch: Int, rgb: Int) {
+    let cx0: Int = cpos >> 32;
+    let cy0: Int = cpos & 4294967295;
+    let cx1: Int = cx0 + (csz >> 32);
+    let cy1: Int = cy0 + (csz & 4294967295);
+    let g: Int = font_glyph_value(ch);
+    let pk: Int = fr_pack(s.fmt, rgb);
+    let mut c: Int = 0;
+    while c < 5 {
+        let px: Int = x + c;
+        if px >= cx0 && px < cx1 {
+            let mut r: Int = 0;
+            while r < 7 {
+                let py: Int = y + r;
+                if py >= cy0 && py < cy1 && ((g >> (c * 8 + r)) & 1) != 0 {
+                    fr_put_raw(s, px, py, pk);
+                }
+                r = r + 1;
+            }
+        }
+        c = c + 1;
+    }
+}
+
+pub fn fr_text_clip(s: FrSurf, cpos: Int, csz: Int, x: Int, y: Int, text: String, rgb: Int) {
+    let cx0: Int = cpos >> 32;
+    let cw: Int = csz >> 32;
+    let max_ch: Int = (cx0 + cw - x) / 6;
+    if max_ch <= 0 { return; }
+    let n: Int = bytes_len(text);
+    let lim: Int = if n > max_ch { if max_ch > 3 { max_ch - 3 } else { 0 } } else { n };
+    let mut i: Int = 0;
+    while i < lim {
+        fr_glyph_clip(s, cpos, csz, x + i * 6, y, byte_at(text, i), rgb);
+        i = i + 1;
+    }
+    if n > max_ch {
+        let mut d: Int = 0;
+        while d < 3 && lim + d < max_ch {
+            fr_glyph_clip(s, cpos, csz, x + (lim + d) * 6, y, 46, rgb);
+            d = d + 1;
+        }
+    }
+}
+
+pub fn fr_draw_int(s: FrSurf, cpos: Int, csz: Int, x: Int, y: Int, val: Int, rgb: Int) -> Int {
+    let mut xx: Int = x;
+    let mut v: Int = val;
+    if v < 0 {
+        fr_glyph_clip(s, cpos, csz, xx, y, 45, rgb);
+        xx = xx + 6;
+        v = 0 - v;
+    }
+    if v == 0 {
+        fr_glyph_clip(s, cpos, csz, xx, y, 48, rgb);
+        return xx + 6;
+    }
+    let mut div: Int = 1;
+    while v / div >= 10 { div = div * 10; }
+    while div > 0 {
+        fr_glyph_clip(s, cpos, csz, xx, y, 48 + ((v / div) % 10), rgb);
+        xx = xx + 6;
+        div = div / 10;
+    }
+    return xx;
+}
+
+pub fn fr_draw_hex(s: FrSurf, cpos: Int, csz: Int, x: Int, y: Int, val: Int, rgb: Int) {
+    let mut v: Int = val;
+    let mut xx: Int = x;
+    if v < 0 {
+        fr_glyph_clip(s, cpos, csz, xx, y, 45, rgb);
+        xx = xx + 6;
+        v = 0 - v;
+    }
+    fr_glyph_clip(s, cpos, csz, xx, y, 48, rgb);
+    fr_glyph_clip(s, cpos, csz, xx + 6, y, 120, rgb);
+    xx = xx + 12;
+    let mut sh: Int = 28;
+    let mut started: Bool = false;
+    while sh >= 0 {
+        let d: Int = (v >> sh) & 15;
+        if d != 0 || started || sh == 0 {
+            started = true;
+            fr_glyph_clip(s, cpos, csz, xx, y, if d < 10 { 48 + d } else { 87 + d }, rgb);
+            xx = xx + 6;
+        }
+        sh = sh - 4;
+    }
+}

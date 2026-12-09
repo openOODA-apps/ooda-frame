@@ -1,4 +1,4 @@
-title=Quick Scratchpad (Frame Pin)
+title=Scratchpad
 theme=system
 layout=split_v
 caps=FsRead,FsWrite,Env
