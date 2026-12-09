@@ -84,11 +84,27 @@ fn fr_tier1_click_settings(st: Int, cw: Int, hit: Int) -> Int {
         let _t: Int = ooda_sys_wr64(st, ST_SET_TAB, hit);
         return 1;
     }
-    if hit >= 10 && hit < 13 {
-        let preset_idx: Int = hit - 10;
-        let _th: Int = ooda_sys_wr64(st, ST_SET_THEME, preset_idx);
-        let _mr: Int = ooda_sys_wr64(cw, CW_MODE_REQ, 100 + preset_idx) |
-            ooda_sys_wr64(cw, CW_MODE_TGT, preset_idx);
+    if hit >= 10 && hit < 20 {
+        let scr: Int = st + ST_SET_SCR;
+        let rc: Int = ooda_sys_qos_em_ctl(3, 29, 12, scr);
+        let raw_cnt: Int = if rc >= 0 { ooda_sys_rd64(scr, 8) } else { 3 };
+        let cnt: Int = if raw_cnt > 0 { raw_cnt } else { 3 };
+        let pages: Int = (cnt + 7) / 8;
+        let mut pg: Int = ooda_sys_rd64(st, ST_SET_PAGE);
+        if pg < 0 { pg = 0; }
+        if pg >= pages { pg = pages - 1; }
+        if hit == 18 {
+            if pg > 0 { let _p: Int = ooda_sys_wr64(st, ST_SET_PAGE, pg - 1); }
+        } else if hit == 19 {
+            if pg + 1 < pages { let _p: Int = ooda_sys_wr64(st, ST_SET_PAGE, pg + 1); }
+        } else {
+            let idx: Int = pg * 8 + (hit - 10);
+            if idx < cnt {
+                let _th: Int = ooda_sys_wr64(st, ST_SET_THEME, idx);
+                let _mr: Int = ooda_sys_wr64(cw, CW_MODE_REQ, 1000 + idx) |
+                    ooda_sys_wr64(cw, CW_MODE_TGT, idx);
+            }
+        }
         return 1;
     }
     if hit == 20 {

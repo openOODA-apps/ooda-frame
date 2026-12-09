@@ -36,11 +36,13 @@ pub fn fr_settings_hit(st: Int, w: Int, h: Int, mx: Int, my: Int) -> Int {
     let tab: Int = ooda_sys_rd64(st, ST_SET_TAB) % 4;
     if tab == 0 {
         let mut bi: Int = 0;
-        while bi < 3 {
-            let by: Int = 92 + bi * 48;
-            if mx >= rx + 16 && mx < rx + rw - 16 && my >= by && my < by + 38 { return 10 + bi; }
+        while bi < 8 {
+            let by: Int = 84 + bi * 31;
+            if mx >= rx + 16 && mx < rx + rw - 16 && my >= by && my < by + 28 { return 10 + bi; }
             bi = bi + 1;
         }
+        if mx >= rx + 16 && mx < rx + 92 && my >= 338 && my < 366 { return 18; }
+        if mx >= rx + rw - 92 && mx < rx + rw - 16 && my >= 338 && my < 366 { return 19; }
     } else if tab == 1 {
         if mx >= rx + rw - 70 && mx < rx + rw - 20 && my >= 88 && my < 114 { return 20; }
         let cw: Int = (rw - 48) / 3;
@@ -71,28 +73,76 @@ pub fn fr_settings_hit(st: Int, w: Int, h: Int, mx: Int, my: Int) -> Int {
 
 fn fr_paint_set_appear(s: FrSurf, ns: UiNSurf, st: Int, rx: Int, rw: Int, mx: Int, my: Int) {
     let bg: Int = ui_n_pal(s.cw, 0);
+    let brd: Int = ui_n_pal(s.cw, 3);
     let fg: Int = ui_n_pal(s.cw, 4);
     let mut_c: Int = ui_n_pal(s.cw, 5);
     let acc: Int = ui_n_pal(s.cw, 6);
-    let rpos: Int = ((rx + 12) << 32) | 56;
-    let rsz: Int = ((rw - 24) << 32) | 260;
-    let cur: Int = ooda_sys_rd64(st, ST_SET_THEME) % 3;
-    fr_text_clip(s, rpos, rsz, rx + 16, 60, "Theme Preset", acc);
-    fr_text_clip(s, rpos, rsz, rx + 16, 74, "Synced live to CW_PAL_BASE", mut_c);
+    let rpos: Int = ((rx + 12) << 32) | 50;
+    let rsz: Int = ((rw - 24) << 32) | 330;
+    let scr: Int = st + ST_SET_SCR;
+    let live: Bool = ooda_sys_qos_em_ctl(3, 29, 12, scr) >= 0;
+    let raw_cnt: Int = if live { ooda_sys_rd64(scr, 8) } else { 3 };
+    let cnt: Int = if raw_cnt > 0 { raw_cnt } else { 3 };
+    let act: Int = if live { ooda_sys_rd64(scr, 0) } else { ooda_sys_rd64(st, ST_SET_THEME) % 3 };
+    let pages: Int = (cnt + 7) / 8;
+    let mut pg: Int = ooda_sys_rd64(st, ST_SET_PAGE);
+    if pg < 0 { pg = 0; }
+    if pg >= pages { pg = pages - 1; }
+    let start: Int = pg * 8;
+    let mut rows: Int = cnt - start;
+    if rows > 8 { rows = 8; }
+    fr_text_clip(s, rpos, rsz, rx + 16, 54, "ooda-theme Catalog", acc);
+    fr_text_clip(s, rpos, rsz, rx + 16, 68,
+        if live { "Live kernel theme registry" } else { "Fallback presets (host mode)" }, mut_c);
     let mut i: Int = 0;
-    while i < 3 {
-        let by: Int = 92 + i * 48;
-        let hover: Int = if mx >= rx + 16 && mx < rx + rw - 16 && my >= by && my < by + 38 { 16 } else { 0 };
-        let var: Int = if i == cur { 1 } else { 0 };
-        let by2: Int = ui_n_btn_var(ns, ((rx + 16) << 32) | (by & 4294967295), ((rw - 32) << 32) | 38, var, hover);
-        let nm: String = if i == 0 { "ooda-dark" } else if i == 1 { "1982" } else { "ooda-light" };
-        fr_text_clip(s, rpos, rsz, rx + 28, by2 + 15, nm, if var == 1 { bg } else { fg });
-        if i == cur {
-            ui_n_badge(ns, ((rx + rw - 88) << 32) | ((by2 + 9) & 4294967295), (58 << 32) | 20, 3);
-            fr_text_clip(s, rpos, rsz, rx + rw - 78, by2 + 15, "ACTIVE", fg);
+    while i < rows {
+        let idx: Int = start + i;
+        let by: Int = 84 + i * 31;
+        let hover: Int = if mx >= rx + 16 && mx < rx + rw - 16 && my >= by && my < by + 28 { 16 } else { 0 };
+        let is_act: Bool = idx == act;
+        let by2: Int = ui_n_btn_var(ns, ((rx + 16) << 32) | (by & 4294967295),
+            ((rw - 32) << 32) | 28, if is_act { 1 } else { 0 }, hover);
+        let tcol: Int = if is_act { bg } else { fg };
+        if live {
+            let pk: Int = scr + 64;
+            let _wp: Int = ooda_sys_wr64(pk, 0, idx);
+            if ooda_sys_qos_em_ctl(3, 29, 13, pk) >= 0 {
+                let mut k: Int = 0;
+                let mut ch: Int = ooda_sys_rd8(pk, 32);
+                while k < 24 && ch != 0 && rx + 26 + k * 6 < rx + rw - 148 {
+                    fr_glyph_clip(s, rpos, rsz, rx + 26 + k * 6, by2 + 10, ch, tcol);
+                    k = k + 1;
+                    ch = ooda_sys_rd8(pk, 32 + k);
+                }
+                let mut si: Int = 0;
+                while si < 4 {
+                    let sx: Int = rx + rw - 140 + si * 14;
+                    fr_fill_rect(s, sx, by2 + 8, 12, 12, ooda_sys_rd64(pk, si * 8) & 16777215);
+                    fr_draw_border(s, sx, by2 + 8, 12, 12, brd);
+                    si = si + 1;
+                }
+            }
+        } else {
+            let nm: String = if idx == 0 { "ooda-dark" } else if idx == 1 { "1982" } else { "ooda-light" };
+            fr_text_clip(s, rpos, rsz, rx + 26, by2 + 10, nm, tcol);
+        }
+        if is_act {
+            ui_n_badge(ns, ((rx + rw - 78) << 32) | ((by2 + 5) & 4294967295), (54 << 32) | 18, 3);
+            fr_text_clip(s, rpos, rsz, rx + rw - 69, by2 + 10, "ACTIVE", fg);
         }
         i = i + 1;
     }
+    let p_hov: Int = if mx >= rx + 16 && mx < rx + 92 && my >= 338 && my < 366 { 16 } else { 0 };
+    let py_p: Int = ui_n_btn_var(ns, ((rx + 16) << 32) | 338, (76 << 32) | 28, 0, p_hov);
+    fr_text_clip(s, rpos, rsz, rx + 34, py_p + 10, "< Prev", if pg > 0 { fg } else { mut_c });
+    let cx: Int = rx + rw / 2 - 28;
+    fr_text_clip(s, rpos, rsz, cx, 348, "Page ", mut_c);
+    let x2: Int = fr_draw_int(s, rpos, rsz, cx + 30, 348, pg + 1, fg);
+    fr_glyph_clip(s, rpos, rsz, x2, 348, 47, mut_c);
+    let _x3: Int = fr_draw_int(s, rpos, rsz, x2 + 6, 348, pages, fg);
+    let n_hov: Int = if mx >= rx + rw - 92 && mx < rx + rw - 16 && my >= 338 && my < 366 { 16 } else { 0 };
+    let py_n: Int = ui_n_btn_var(ns, ((rx + rw - 92) << 32) | 338, (76 << 32) | 28, 0, n_hov);
+    fr_text_clip(s, rpos, rsz, rx + rw - 72, py_n + 10, "Next >", if pg + 1 < pages { fg } else { mut_c });
 }
 
 fn fr_paint_set_locale(s: FrSurf, ns: UiNSurf, st: Int, rx: Int, rw: Int, mx: Int, my: Int) {

@@ -63,6 +63,8 @@ pub const ST_SET_AUTO_TZ: Int = 848;
 pub const ST_SET_TZ: Int = 856;
 pub const ST_SET_MOTION: Int = 864;
 pub const ST_SET_CARD: Int = 872;
+pub const ST_SET_PAGE: Int = 880;
+pub const ST_SET_SCR: Int = 3072;
 
 pub const ST_TEL_TICK: Int = 896;
 pub const ST_TEL_TAB: Int = 904;
