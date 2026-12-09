@@ -1,13 +1,14 @@
 // # ooda-frame Safe Live Source & Trust Strip Action Runner
 //
-// Logline: Evaluates allowlisted read-only source=cmd:... probes and gates action= buttons behind inline confirm.
+// Logline: Evaluates allowlisted source=cmd:... and live:... probes and gates action= buttons behind confirm.
 // Setup: Zero shell invocation; strictly allowlisted argv-only probes and explicit Trust Strip confirmation.
 // Beats:
 //   1. frame_eval_source parses source=cmd:<probe> and runs allowlisted probes via sys_exec.
-//   2. frame_action_needs_confirm requires inline [Confirm]/[Cancel] before executing any action= verb.
-//   3. frame_action_execute dispatches confirmed safe actions (refresh, eval, preset) and returns status.
+//   2. live_eval_source resolves live:clock, live:telemetry, live:fleet, and live:pins.
+//   3. frame_action_confirm dispatches confirmed safe actions and returns status.
 
 import "ooda-standard/core/primitives/str.oo";
+import "core/runtime/live_probes.oo";
 
 pub type TrustActionState = struct {
     pending: Bool,
@@ -24,18 +25,29 @@ pub fn frame_eval_source(proc: &ProcessCap, src: String) -> String {
     if !str_starts_with(src, "cmd:") { return src; }
     let probe: String = str_trim(str_slice(src, 4, chars_len(src)));
     let mut r: Result[String, String] = Err("probe unavailable");
-    if probe == "uptime" {
-        r = sys_exec(proc, "/usr/bin/uptime", "-p");
-    } else if probe == "uname" {
-        r = sys_exec(proc, "/usr/bin/uname", "-sr");
-    } else if probe == "hostname" {
-        r = sys_exec(proc, "/usr/bin/hostname");
-    } else if probe == "date" {
-        r = sys_exec(proc, "/usr/bin/date", "+%H:%M:%S");
-    } else { return "refused: probe '" + probe + "' not allowlisted"; }
+    if probe == "uptime" { r = sys_exec(proc, "/usr/bin/uptime", "-p"); }
+    else if probe == "uname" { r = sys_exec(proc, "/usr/bin/uname", "-sr"); }
+    else if probe == "hostname" { r = sys_exec(proc, "/usr/bin/hostname"); }
+    else if probe == "date" { r = sys_exec(proc, "/usr/bin/date", "+%H:%M:%S"); }
+    else { return "refused: probe '" + probe + "' not allowlisted"; }
     if r.is_err() { return "probe unavailable"; }
     let out: String = str_trim(match r { Ok(s) => s, Err(_) => "" });
     return if out == "" { "(empty)" } else { out };
+}
+
+pub fn live_eval_source(proc: &ProcessCap, fr: &FsReadCap, env: &EnvCap, src: String, kind: String) -> String {
+    if src == "live:clock" {
+        return "HOST TIME: " + frame_eval_source(proc, "cmd:date") + " | STOPWATCH: 00:00 [PAUSED] | POMODORO: 25:00";
+    }
+    if src == "live:telemetry" { return live_telemetry_str(fr, kind); }
+    if src == "live:fleet" {
+        let ld: String = live_read_word(fr, "/proc/loadavg");
+        return "NODE,KERNEL,STATE,LOAD;" + frame_eval_source(proc, "cmd:hostname") + "," +
+            frame_eval_source(proc, "cmd:uname") + ",ONLINE," + (if ld == "" { "0.00" } else { ld });
+    }
+    if src == "live:pins" { return live_pins_str(fr, env); }
+    if str_starts_with(src, "cmd:") { return frame_eval_source(proc, src); }
+    return src;
 }
 
 pub fn frame_action_request(st: &mut TrustActionState, label: String, action: String) {
@@ -55,14 +67,11 @@ pub fn frame_action_confirm(st: &mut TrustActionState, proc: &ProcessCap) -> Str
     let act: String = st.action;
     st.pending = false;
     if str_starts_with(act, "probe:") {
-        let res: String = frame_eval_source(proc, "cmd:" + str_slice(act, 6, chars_len(act)));
-        st.status = res;
-        return res;
-    }
-    if act == "refresh" || act == "clear" || act == "reset" {
-        st.status = "executed: " + act;
+        st.status = frame_eval_source(proc, "cmd:" + str_slice(act, 6, chars_len(act)));
         return st.status;
     }
-    st.status = "refused: action '" + act + "' not allowlisted";
+    st.status = if act == "refresh" || act == "clear" || act == "reset" {
+        "executed: " + act
+    } else { "refused: action '" + act + "' not allowlisted" };
     return st.status;
 }

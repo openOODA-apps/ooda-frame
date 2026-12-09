@@ -42,25 +42,40 @@ fn delta_remove_pane(panes: List[FramePane], id: String) -> Result[List[FramePan
     return Ok(out);
 }
 
+fn delta_with(doc: FrameDoc, title: String, theme: String, layout: String,
+    win: String, sz: String, panes: List[FramePane]) -> FrameDoc {
+    return FrameDoc {
+        title: title, theme: theme, layout: layout, caps: doc.caps,
+        window: win, size: sz, panes: panes
+    };
+}
+
 fn delta_apply_line(doc: FrameDoc, ln: String) -> Result[FrameDoc, String] {
     if str_starts_with(ln, "~title ") {
-        let v: String = str_trim(str_slice(ln, 7, chars_len(ln)));
-        return Ok(FrameDoc { title: v, theme: doc.theme, layout: doc.layout, caps: doc.caps, panes: doc.panes });
+        return Ok(delta_with(doc, str_trim(str_slice(ln, 7, chars_len(ln))),
+            doc.theme, doc.layout, doc.window, doc.size, doc.panes));
     }
     if str_starts_with(ln, "~theme ") {
-        let v: String = str_trim(str_slice(ln, 7, chars_len(ln)));
-        return Ok(FrameDoc { title: doc.title, theme: v, layout: doc.layout, caps: doc.caps, panes: doc.panes });
+        return Ok(delta_with(doc, doc.title, str_trim(str_slice(ln, 7, chars_len(ln))),
+            doc.layout, doc.window, doc.size, doc.panes));
     }
     if str_starts_with(ln, "~layout ") {
-        let v: String = str_trim(str_slice(ln, 8, chars_len(ln)));
-        return Ok(FrameDoc { title: doc.title, theme: doc.theme, layout: v, caps: doc.caps, panes: doc.panes });
+        return Ok(delta_with(doc, doc.title, doc.theme,
+            str_trim(str_slice(ln, 8, chars_len(ln))), doc.window, doc.size, doc.panes));
+    }
+    if str_starts_with(ln, "~window ") {
+        return Ok(delta_with(doc, doc.title, doc.theme, doc.layout,
+            str_trim(str_slice(ln, 8, chars_len(ln))), doc.size, doc.panes));
+    }
+    if str_starts_with(ln, "~size ") {
+        return Ok(delta_with(doc, doc.title, doc.theme, doc.layout, doc.window,
+            str_trim(str_slice(ln, 6, chars_len(ln))), doc.panes));
     }
     if str_starts_with(ln, "+pane ") {
         let pr: Result[FramePane, String] = frame_parse_pane(str_slice(ln, 6, chars_len(ln)));
         if pr.is_err() { return Err(match pr { Ok(_) => "", Err(e) => e }); }
         let p: FramePane = match pr { Ok(x) => x, Err(_) => FramePane { id: "", kind: "", source: "", props: "" } };
-        let next_p: List[FramePane] = list_push(doc.panes, p);
-        return Ok(FrameDoc { title: doc.title, theme: doc.theme, layout: doc.layout, caps: doc.caps, panes: next_p });
+        return Ok(delta_with(doc, doc.title, doc.theme, doc.layout, doc.window, doc.size, list_push(doc.panes, p)));
     }
     if str_starts_with(ln, "~pane ") {
         let pr: Result[FramePane, String] = frame_parse_pane(str_slice(ln, 6, chars_len(ln)));
@@ -69,14 +84,14 @@ fn delta_apply_line(doc: FrameDoc, ln: String) -> Result[FrameDoc, String] {
         let rep: Result[List[FramePane], String] = delta_replace_pane(doc.panes, p);
         if rep.is_err() { return Err(match rep { Ok(_) => "", Err(e) => e }); }
         let np: List[FramePane] = match rep { Ok(xs) => xs, Err(_) => list_new() };
-        return Ok(FrameDoc { title: doc.title, theme: doc.theme, layout: doc.layout, caps: doc.caps, panes: np });
+        return Ok(delta_with(doc, doc.title, doc.theme, doc.layout, doc.window, doc.size, np));
     }
     if str_starts_with(ln, "-pane ") {
         let id: String = str_trim(str_slice(ln, 6, chars_len(ln)));
         let rem: Result[List[FramePane], String] = delta_remove_pane(doc.panes, id);
         if rem.is_err() { return Err(match rem { Ok(_) => "", Err(e) => e }); }
         let np: List[FramePane] = match rem { Ok(xs) => xs, Err(_) => list_new() };
-        return Ok(FrameDoc { title: doc.title, theme: doc.theme, layout: doc.layout, caps: doc.caps, panes: np });
+        return Ok(delta_with(doc, doc.title, doc.theme, doc.layout, doc.window, doc.size, np));
     }
     return Err("unknown delta op: " + ln);
 }

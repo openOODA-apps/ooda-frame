@@ -1,0 +1,8 @@
+title=Quick Scratchpad (Frame Pin)
+theme=system
+layout=split_v
+caps=FsRead,FsWrite,Env
+window=float
+size=540x440
+pane=editor|terminal|Type notes here. Tab to focus, Save/Load persists to ~/.openooda/frames/scratchpad.txt.|scratch
+pane=actions|controls|Save Load Clear Wrap|scratch

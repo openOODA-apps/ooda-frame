@@ -23,10 +23,13 @@ fn win32_parse_size(s: String) -> List[Int] {
 fn win32_cmd_run(fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap,
     env: &EnvCap, ffi: &FfiCap, args: List[String]) -> Int {
     let n: Int = list_len(&args);
+    let has_file: Bool = n >= 2 && !str_starts_with(list_get(&args, 1), "--");
+    let fpath: String = if has_file { list_get(&args, 1) } else { "frames/home.oot" };
     let mut rw: Int = 640;
     let mut rh: Int = 400;
+    let mut cli_set: Bool = false;
     let mut smoke_ms: Int = 0;
-    let mut i: Int = 2;
+    let mut i: Int = if has_file { 2 } else { 1 };
     while i < n {
         let fl: String = list_get(&args, i);
         if fl == "--win32" {
@@ -35,22 +38,23 @@ fn win32_cmd_run(fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap,
             let sz: List[Int] = win32_parse_size(list_get(&args, i + 1));
             rw = list_get(sz, 0);
             rh = list_get(sz, 1);
+            cli_set = true;
             i = i + 2;
         } else if fl == "--smoke-ms" && i + 1 < n {
             smoke_ms = match frame_calc_eval(list_get(&args, i + 1)) { Ok(v) => v, Err(_) => 1000 };
             i = i + 2;
         } else {
-            println("usage: ooda-frame run <file.oot> [--size WxH] [--tui] [--win32] [--smoke-ms MS]");
+            println("usage: ooda-frame run [file.oot] [--size WxH] [--tui] [--win32] [--smoke-ms MS]");
             return 2;
         }
     }
-    let dr: Result[FrameDoc, String] = load_valid_doc(fr, list_get(&args, 1));
+    let dr: Result[FrameDoc, String] = load_valid_doc(fr, fpath);
     if dr.is_err() {
         println("ooda-frame run: " + match dr { Ok(_) => "", Err(e) => e });
         return 2;
     }
     let doc: FrameDoc = match dr { Ok(d) => d, Err(_) => frame_doc_default() };
-    return frame_run_win32(fr, fw, proc, env, ffi, doc, (rw << 16) | rh, smoke_ms);
+    return frame_run_win32(fr, fw, proc, env, ffi, doc, frame_doc_dims(doc, (rw << 16) | rh, cli_set), smoke_ms);
 }
 
 fn has_flag(args: &List[String], flag: String) -> Bool {
@@ -64,7 +68,10 @@ fn has_flag(args: &List[String], flag: String) -> Bool {
 
 pub fn main(fs: &FsCap, fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap,
     env: &EnvCap, ffi: &FfiCap, args: List[String]) -> Result[Int, String] {
-    if list_len(&args) >= 2 && list_get(&args, 0) == "run" && !has_flag(&args, "--tui") {
+    if list_len(&args) == 0 {
+        return Ok(win32_cmd_run(fr, fw, proc, env, ffi, ["run", "frames/home.oot"]));
+    }
+    if list_get(&args, 0) == "run" && !has_flag(&args, "--tui") {
         return Ok(win32_cmd_run(fr, fw, proc, env, ffi, args));
     }
     return frame_cli_dispatch(fs, fr, fw, proc, env, ffi, args);

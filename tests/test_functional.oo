@@ -16,6 +16,7 @@ import "core/calc/extras.oo";
 import "core/render/frame_paint.oo";
 import "core/runtime/tui_host.oo";
 import "core/runtime/win32_dib.oo";
+import "core/runtime/state.oo";
 import "core/pin/store.oo";
 import "ooda-standard/fs/os/fs/fs.oo";
 
@@ -74,6 +75,42 @@ fn test_consolidated_apps(fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap, en
         test_frame_file(fr, fw, env, "frames/media.oot", sbox + "/media.ppm");
     k = k + ok(c_ok && l_ok && s_ok && md_ok,
         "clock, calendar, screenshot, and media .oot frames parse, render 640x400 PPM, and run TUI");
+    return k;
+}
+
+fn test_day1_pins(fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap, env: &EnvCap, sbox: String) -> Int {
+    let mut k: Int = 0;
+    let h_ok: Bool = test_frame_file(fr, fw, env, "frames/home.oot", sbox + "/home.ppm");
+    let sc_ok: Bool = test_frame_file(fr, fw, env, "frames/scratchpad.oot", sbox + "/scratch.ppm");
+    let tel_ok: Bool = test_frame_file(fr, fw, env, "frames/telemetry.oot", sbox + "/tel.ppm");
+    let fl_ok: Bool = test_frame_file(fr, fw, env, "frames/fleet-monitor.oot", sbox + "/fleet.ppm");
+    k = k + ok(h_ok && sc_ok && tel_ok && fl_ok, "home, scratchpad, telemetry, and fleet-monitor .oot frames pass");
+    let cdoc: FrameDoc = match frame_parse(match read_file(fr, "frames/calculator.oot") { Ok(s) => s, Err(_) => "" }) {
+        Ok(d) => d, Err(_) => frame_doc_default()
+    };
+    let mut mem: Int = 0;
+    let mut tape: List[String] = list_new();
+    tape = pa_calc_tape(tape, "42", "M+");
+    let d_m1: FrameDoc = pa_calc_key(cdoc, "42", &mut mem, &tape, "M+");
+    tape = pa_calc_tape(tape, "0", "MR");
+    let d_m2: FrameDoc = pa_calc_key(d_m1, "0", &mut mem, &tape, "MR");
+    tape = pa_calc_tape(tape, "42", "=");
+    let d_m3: FrameDoc = pa_calc_key(d_m2, "42", &mut mem, &tape, "=");
+    let calc_ok: Bool = cdoc.window == "float" && frame_doc_dims(cdoc, 0, false) == ((380 << 16) | 520) &&
+        mem == 42 && list_len(&tape) == 1 && list_get(d_m3.panes, 0).source == "42";
+    k = k + ok(calc_ok, "window=float, size=380x520, and calculator M+/MR/MC + tape work");
+    let mut st: FrameRunState = frame_run_state_new(cdoc);
+    st.timer_sec = pd_timer_btn(0, &mut st.timer_running, &mut st.timer_cd, "Start");
+    frame_state_tick(&mut st, proc, fr, env, 3);
+    st.timer_laps = pd_timer_laps(st.timer_laps, st.timer_sec, "Lap");
+    let sw_ok: Bool = st.timer_sec == 3 && list_len(&st.timer_laps) == 1;
+    let mut sw: Bool = false;
+    let hub_d: FrameDoc = pd_hub_btn(cdoc, fr, fw, env, "Clock", &mut sw);
+    let live_t: String = live_eval_source(proc, fr, env, "live:telemetry", "table");
+    let live_p: String = live_eval_source(proc, fr, env, "live:pins", "table");
+    k = k + ok(sw_ok && sw && hub_d.title == "World Clock + Timer" &&
+        str_contains(live_t, "METRIC") && str_contains(live_p, "calculator"),
+        "stopwatch Start/Lap/tick, Pin Hub switch, and live:telemetry/pins work");
     return k;
 }
 
@@ -140,7 +177,8 @@ pub fn main(fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap, env: &EnvCap, _a
         win32_px_pair(&w32_px, 2, 0) == ((65280 << 32) | 16711680) &&
         win32_vk_to_evdev(27) == 1 && win32_vk_to_evdev(13) == 28;
     n = n + ok(w32_ok, "win32_dib packs Win32 strings, 32bpp pixel pairs, and VK keycodes");
-    println("PASS: " + n.to_string() + "/13 assertions");
-    if n == 13 { return Ok(0); }
+    n = n + test_day1_pins(fr, fw, proc, env, sbox);
+    println("PASS: " + n.to_string() + "/16 assertions");
+    if n == 16 { return Ok(0); }
     return Err("functional suite failed");
 }

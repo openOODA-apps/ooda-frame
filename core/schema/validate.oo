@@ -19,6 +19,19 @@ pub fn frame_layout_ok(layout: String) -> Bool {
     return layout == "single" || layout == "split_h" || layout == "split_v" || layout == "grid";
 }
 
+pub fn frame_window_ok(win: String) -> Bool {
+    return win == "" || win == "tile" || win == "float" || win == "fullscreen";
+}
+
+pub fn frame_size_ok(sz: String) -> Bool {
+    if sz == "" { return true; }
+    let d: Int = frame_parse_size_dims(sz);
+    if d <= 0 { return false; }
+    let w: Int = (d >> 16) & 65535;
+    let h: Int = d & 65535;
+    return w >= 240 && w <= 3840 && h >= 180 && h <= 2160;
+}
+
 pub fn frame_cap_ok(caps: String) -> Bool {
     if str_trim(caps) == "" { return false; }
     let items: List[String] = str_split(caps, ",");
@@ -48,6 +61,12 @@ pub fn frame_validate(doc: FrameDoc) -> Result[Bool, String] {
     }
     if !frame_layout_ok(doc.layout) {
         return Err("unsupported layout: " + doc.layout);
+    }
+    if !frame_window_ok(doc.window) {
+        return Err("unsupported window mode: " + doc.window);
+    }
+    if !frame_size_ok(doc.size) {
+        return Err("invalid window size: " + doc.size);
     }
     if !frame_cap_ok(doc.caps) {
         return Err("refused capability ceiling: " + doc.caps);

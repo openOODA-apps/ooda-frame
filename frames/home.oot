@@ -1,0 +1,8 @@
+title=Pin Hub & Morph Launcher
+theme=system
+layout=split_h
+caps=FsRead,FsWrite,Process,Env
+window=float
+size=760x520
+pane=pins|table|live:pins|hub
+pane=launch|controls|Calculator Clock Scratchpad Media Telemetry Fleet Pin Unpin|hub

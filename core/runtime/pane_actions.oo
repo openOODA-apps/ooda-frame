@@ -1,0 +1,146 @@
+// # ooda-frame Declarative Pane Action Handlers
+//
+// Logline: Executes interactive button/key actions for calc, timer, media, scratchpad, and Pin Hub panes.
+// Setup: Pure helpers over FrameDoc, eval, pin/store, and live_source; zero platform windowing deps.
+// Beats:
+//   1. Evaluate calculator keypad tokens including M+/MR/MC memory and rolling calculation tape.
+//   2. Format and update stopwatch/Pomodoro timer, media gallery/zoom, and scratchpad persistence.
+//   3. Switch active FrameDoc from Pin Hub presets and saved ~/.openooda/frames/pins.oot entries.
+
+import "core/schema/frame_doc.oo";
+import "core/schema/validate.oo";
+import "core/calc/eval.oo";
+import "core/pin/store.oo";
+import "core/runtime/live_source.oo";
+
+pub fn pa_fmt_mmss(sec: Int) -> String {
+    let s: Int = if sec < 0 { 0 } else { sec };
+    let m: Int = s / 60;
+    let r: Int = s % 60;
+    let ms: String = if m < 10 { "0" + m.to_string() } else { m.to_string() };
+    let rs: String = if r < 10 { "0" + r.to_string() } else { r.to_string() };
+    return ms + ":" + rs;
+}
+
+pub fn pa_set_pane(doc: FrameDoc, kind: String, src: String, props: String) -> FrameDoc {
+    let mut d: FrameDoc = doc;
+    let mut i: Int = 0;
+    while i < list_len(d.panes) {
+        let mut p: FramePane = list_get(d.panes, i);
+        if p.kind == kind {
+            p.source = src;
+            if props != "" { p.props = props; }
+            d.panes = list_set(d.panes, i, p);
+        }
+        i = i + 1;
+    }
+    return d;
+}
+
+fn pa_set_table_tape(doc: FrameDoc, tape: &List[String]) -> FrameDoc {
+    let mut d: FrameDoc = doc;
+    let mut tbl: String = "ITEM,VALUE,HEX";
+    let mut j: Int = 0;
+    while j < list_len(tape) {
+        tbl = tbl + ";" + list_get(tape, j);
+        j = j + 1;
+    }
+    let mut i: Int = 0;
+    while i < list_len(d.panes) {
+        let mut p: FramePane = list_get(d.panes, i);
+        if p.kind == "table" && p.props == "tape" {
+            p.source = tbl;
+            d.panes = list_set(d.panes, i, p);
+        }
+        i = i + 1;
+    }
+    return d;
+}
+
+pub fn pa_calc_tape(tape: List[String], expr: String, tok: String) -> List[String] {
+    if tok != "=" { return tape; }
+    let r: Result[Int, String] = frame_calc_eval(expr);
+    if r.is_err() { return tape; }
+    let v: Int = match r { Ok(n) => n, Err(_) => 0 };
+    let mut out: List[String] = list_push(tape, expr + "," + v.to_string() + "," + frame_to_hex(v));
+    if list_len(&out) > 5 {
+        let mut trimmed: List[String] = list_new();
+        let mut i: Int = list_len(&out) - 5;
+        while i < list_len(&out) {
+            trimmed = list_push(trimmed, list_get(&out, i));
+            i = i + 1;
+        }
+        return trimmed;
+    }
+    return out;
+}
+
+pub fn pa_calc_key(doc: FrameDoc, expr: String, mem: &mut Int, tape: &List[String],
+    tok: String) -> FrameDoc {
+    let mut nx: String = expr;
+    if tok == "C" { nx = "0"; }
+    else if tok == "MC" { *mem = 0; }
+    else if tok == "MR" { nx = (*mem).to_string(); }
+    else if tok == "M+" {
+        let r: Result[Int, String] = frame_calc_eval(nx);
+        if r.is_ok() { *mem = *mem + match r { Ok(v) => v, Err(_) => 0 }; }
+    } else if tok != "=" && tok != "" {
+        nx = if nx == "0" { tok } else { nx + tok };
+    }
+    let r2: Result[Int, String] = frame_calc_eval(nx);
+    let pr: String = if r2.is_ok() {
+        let v: Int = match r2 { Ok(n) => n, Err(_) => 0 };
+        "DEC " + v.to_string() + "  HEX " + frame_to_hex(v) + "  MEM " + (*mem).to_string()
+    } else { "MEM " + (*mem).to_string() };
+    let d1: FrameDoc = pa_set_pane(doc, "calc", if nx == "" { "0" } else { nx }, pr);
+    return pa_set_table_tape(d1, tape);
+}
+
+pub fn pa_timer_format(proc: &ProcessCap, sec: Int, running: Bool, cd: Int, laps: &List[String]) -> String {
+    let now_s: String = frame_eval_source(proc, "cmd:date");
+    let st_s: String = if running { "RUNNING" } else { "PAUSED" };
+    let mut out: String = "HOST: " + now_s + " | SW: " + pa_fmt_mmss(sec) + " [" + st_s + "]";
+    if cd > 0 { out = out + " | POMO: " + pa_fmt_mmss(cd); }
+    let mut i: Int = 0;
+    while i < list_len(laps) && i < 3 {
+        out = out + " | L" + (i + 1).to_string() + ":" + list_get(laps, i);
+        i = i + 1;
+    }
+    return out;
+}
+
+pub fn pa_media_btn(doc: FrameDoc, idx: &mut Int, zoom: &mut Int, tok: String) -> FrameDoc {
+    let srcs: List[String] = [
+        "/system/share/ooda-theme/assets/tokyo-night-dark.qoi",
+        "demo/sample.flac", "demo/stream.oov", "demo/track.qoa", "demo/subs.srt"
+    ];
+    let n: Int = list_len(&srcs);
+    if tok == "Next" { *idx = (*idx + 1) % n; }
+    else if tok == "Prev" { *idx = (*idx + n - 1) % n; }
+    else if tok == "Zoom+" && *zoom < 200 { *zoom = *zoom + 25; }
+    else if tok == "Zoom-" && *zoom > 50 { *zoom = *zoom - 25; }
+    else if tok == "Fit" { *zoom = 100; }
+    let cur: String = list_get(&srcs, *idx % n);
+    let pr: String = "zoom=" + (*zoom).to_string() + "% | codecs=FLAC,QOA,OOV,WAV,PNG,QOI,SRT,ASS";
+    return pa_set_pane(doc, "media", cur, pr);
+}
+
+pub fn pa_hub_load(fr: &FsReadCap, tok: String) -> Result[FrameDoc, String] {
+    let mut slug: String = "";
+    if tok == "Calculator" { slug = "calculator"; }
+    else if tok == "Clock" { slug = "clock"; }
+    else if tok == "Media" { slug = "media"; }
+    else if tok == "Scratchpad" { slug = "scratchpad"; }
+    else if tok == "Telemetry" { slug = "telemetry"; }
+    else if tok == "Fleet" { slug = "fleet-monitor"; }
+    else if tok == "Home" { slug = "home"; }
+    else { slug = tok; }
+    let path: String = "frames/" + slug + ".oot";
+    if !path_exists(fr, path) { return Err("pin not found: " + path); }
+    let raw: String = match read_file(fr, path) { Ok(s) => s, Err(_) => "" };
+    let pr: Result[FrameDoc, String] = frame_parse(raw);
+    if pr.is_err() { return pr; }
+    let d: FrameDoc = match pr { Ok(x) => x, Err(_) => frame_doc_default() };
+    if frame_validate(d).is_err() { return Err("invalid pin: " + path); }
+    return Ok(d);
+}

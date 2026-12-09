@@ -2,6 +2,8 @@ title=Media Viewer (Frame Pin)
 theme=system
 layout=split_h
 caps=FsRead,Env
-pane=stage|media|/system/share/ooda-theme/assets/tokyo-night-dark.qoi|codecs=FLAC,QOA,OOV,WAV,PNG,QOI,SRT,ASS
+window=tile
+size=1080x680
+pane=stage|media|/system/share/ooda-theme/assets/tokyo-night-dark.qoi|zoom=100% | codecs=FLAC,QOA,OOV,WAV,PNG,QOI,SRT,ASS
 pane=codecs|table|CODEC,FAMILY,ENGINE;FLAC/QOA/WAV,Audio,ooda-standard;OOV,Sealed Video,ooda-standard;SRT/VTT/ASS,Subtitles,ooda-standard;PNG/QOI/PPM,Image,ooda-standard|compact
-pane=transport|controls|Open Play Pause Stop Prev Next Subs|actions
+pane=transport|controls|Prev Next Zoom+ Zoom- Fit Info|media

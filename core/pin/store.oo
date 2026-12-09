@@ -97,13 +97,17 @@ pub fn pin_list(fr: &FsReadCap, env: &EnvCap) -> List[String] {
 
 pub fn pin_builtin_presets() -> List[String] {
     let mut out: List[String] = list_new();
+    out = list_push(out, "home");
     out = list_push(out, "calculator");
     out = list_push(out, "clock");
+    out = list_push(out, "scratchpad");
+    out = list_push(out, "media");
+    out = list_push(out, "telemetry");
+    out = list_push(out, "fleet-monitor");
     out = list_push(out, "calendar");
     out = list_push(out, "screenshot");
     out = list_push(out, "files");
     out = list_push(out, "notepad");
     out = list_push(out, "photos");
-    out = list_push(out, "fleet-monitor");
     return list_push(out, "graphics-studio");
 }

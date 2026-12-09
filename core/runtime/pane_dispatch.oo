@@ -1,0 +1,129 @@
+// # ooda-frame Control Button & Scratchpad Dispatcher
+//
+// Logline: Dispatches declarative controls clicks by props (eval, timer, media, fleet, scratch, hub).
+// Setup: Imports state-free helpers from pane_actions.oo, pin/store.oo, and live_source.oo.
+// Beats:
+//   1. Handle scratchpad Save/Load/Clear/Wrap persistence to ~/.openooda/frames/scratchpad.txt.
+//   2. Hit-test control buttons in a pane rect using the same grid geometry as paint_controls_pane.
+
+import "core/schema/frame_doc.oo";
+import "core/render/layout.oo";
+import "core/pin/store.oo";
+import "core/morph/ai_morph.oo";
+import "core/runtime/live_source.oo";
+import "core/runtime/pane_actions.oo";
+
+pub fn pd_morph_buf(buf: String, key: Int, ch: String) -> String {
+    if key == 14 && chars_len(buf) > 0 { return str_slice(buf, 0, chars_len(buf) - 1); }
+    if key != 28 && ch != "" { return buf + ch; }
+    return buf;
+}
+
+pub fn pd_morph_apply_key(doc: FrameDoc, proc: &ProcessCap, env: &EnvCap, buf: String,
+    on: &mut Bool, key: Int) -> FrameDoc {
+    if key != 28 || buf == "" { return doc; }
+    *on = false;
+    let mr: Result[FrameDoc, String] = frame_morph_apply(proc, env, doc, buf);
+    return if mr.is_ok() { match mr { Ok(d) => d, Err(_) => doc } } else { doc };
+}
+
+pub fn pd_scratch_buf(buf: String, key: Int, ch: String) -> String {
+    if key == 14 && chars_len(buf) > 0 { return str_slice(buf, 0, chars_len(buf) - 1); }
+    if key == 28 { return buf + " "; }
+    if ch != "" { return buf + ch; }
+    return buf;
+}
+
+pub fn pd_scratch_btn(fr: &FsReadCap, fw: &FsWriteCap, env: &EnvCap,
+    buf: String, wrap: &mut Bool, tok: String) -> String {
+    let dir: String = pin_frames_dir(env);
+    let sp: String = dir + "/scratchpad.txt";
+    if tok == "Save" {
+        let _mk: Result[Void, String] = fs_mkdir_p(fw, dir);
+        let _w: Result[Void, String] = write_file(fw, sp, buf);
+        return buf;
+    }
+    if tok == "Load" && path_exists(fr, sp) { return match read_file(fr, sp) { Ok(s) => s, Err(_) => "" }; }
+    if tok == "Clear" { return ""; }
+    if tok == "Wrap" { *wrap = !(*wrap); }
+    return buf;
+}
+
+pub fn pd_hit_control(r: UiRect, p: FramePane, px: Int, py: Int) -> String {
+    let toks: List[String] = str_split(p.source, " ");
+    let n: Int = list_len(&toks);
+    if n <= 0 { return ""; }
+    let mut cols: Int = if r.w < 180 { 2 } else { 4 };
+    if n < cols { cols = n; }
+    let bw: Int = (r.w - 24 - (cols - 1) * 6) / (if cols < 1 { 1 } else { cols });
+    let mut bi: Int = 0;
+    while bi < n && bi < 24 {
+        let bx: Int = r.x + 12 + (bi % cols) * (bw + 6);
+        let by: Int = r.y + 32 + (bi / cols) * 30;
+        if ui_rect_contains(ui_rect_new(bx, by, bw, 24), px, py) { return list_get(&toks, bi); }
+        bi = bi + 1;
+    }
+    return "";
+}
+
+pub fn pd_timer_laps(laps: List[String], sec: Int, tok: String) -> List[String] {
+    if tok == "Lap" { return list_push(laps, pa_fmt_mmss(sec)); }
+    if tok == "Reset" { return list_new(); }
+    return laps;
+}
+
+pub fn pd_timer_btn(sec: Int, running: &mut Bool, cd: &mut Int, tok: String) -> Int {
+    let mut out: Int = sec;
+    if tok == "Start" { *running = true; }
+    if tok == "Pause" { *running = false; }
+    if tok == "Reset" {
+        *running = false;
+        *cd = 0;
+        out = 0;
+    }
+    if tok == "25m" {
+        *cd = 1500;
+        *running = true;
+    }
+    return out;
+}
+
+pub fn pd_hub_btn(doc: FrameDoc, fr: &FsReadCap, fw: &FsWriteCap, env: &EnvCap,
+    tok: String, switched: &mut Bool) -> FrameDoc {
+    *switched = false;
+    if tok == "Pin" {
+        let _p: Result[String, String] = pin_save(fr, fw, env, "hub-pin", doc);
+        return doc;
+    }
+    if tok == "Unpin" {
+        let _u: Result[Bool, String] = pin_remove(fr, fw, env, "hub-pin");
+        return doc;
+    }
+    let hr: Result[FrameDoc, String] = pa_hub_load(fr, tok);
+    if hr.is_ok() {
+        *switched = true;
+        return match hr { Ok(d) => d, Err(_) => doc };
+    }
+    return doc;
+}
+
+pub fn pd_tick_doc(doc: FrameDoc, proc: &ProcessCap, fr: &FsReadCap, env: &EnvCap,
+    timer_txt: String, changed: &mut Bool) -> FrameDoc {
+    let mut d: FrameDoc = doc;
+    let mut i: Int = 0;
+    while i < list_len(d.panes) {
+        let mut p: FramePane = list_get(d.panes, i);
+        let mut nxt: String = p.source;
+        if p.source == "live:clock" || p.props == "stopwatch" { nxt = timer_txt; }
+        else if str_starts_with(p.source, "live:") || str_starts_with(p.source, "cmd:") {
+            nxt = live_eval_source(proc, fr, env, p.source, p.kind);
+        }
+        if nxt != p.source {
+            p.source = nxt;
+            d.panes = list_set(d.panes, i, p);
+            *changed = true;
+        }
+        i = i + 1;
+    }
+    return d;
+}

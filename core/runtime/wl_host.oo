@@ -39,13 +39,16 @@ pub fn frame_run_wayland(fs: &FsCap, fr: &FsReadCap, fw: &FsWriteCap, proc: &Pro
     env: &EnvCap, ffi: &FfiCap, doc: FrameDoc, dims: Int) -> Int {
     let init_w: Int = (dims >> 16) & 65535;
     let init_h: Int = dims & 65535;
-    let mut w: WlWindow = wl_win_open(fs, fw, env, ffi, doc.title, "ooda-frame", init_w, init_h);
+    let app_id: String = if doc.window == "float" { "ooda-frame.float" } else { "ooda-frame" };
+    let mut w: WlWindow = wl_win_open(fs, fw, env, ffi, doc.title, app_id, init_w, init_h);
     if !w.ok || w.closed {
         println("ooda-frame run: wayland unavailable");
         return 1;
     }
     let mut st: FrameRunState = frame_run_state_new(doc);
+    frame_state_tick(&mut st, proc, fr, env, 0);
     wl_present_frame(ffi, fs, fr, env, &mut w, &mut st);
+    let mut ticks: Int = 0;
     while !w.closed && !st.quit {
         let evs: List[UiEvent] = wl_win_poll(ffi, fs, &mut w, 33);
         let mut i: Int = 0;
@@ -54,11 +57,16 @@ pub fn frame_run_wayland(fs: &FsCap, fr: &FsReadCap, fw: &FsWriteCap, proc: &Pro
             if ev.kind == 1 {
                 st.dirty = true;
             } else if ev.kind == 2 && ev.button == 1 {
-                frame_state_click(&mut st, w.width, w.height, ev.x, ev.y);
+                frame_state_click(&mut st, proc, fr, fw, env, (w.width << 16) | w.height, (ev.x << 16) | ev.y);
             } else if ev.kind == 4 {
                 frame_state_key(&mut st, proc, fr, fw, env, ev.key, ev.ch);
             }
             i = i + 1;
+        }
+        ticks = ticks + 1;
+        if ticks >= 30 {
+            ticks = 0;
+            frame_state_tick(&mut st, proc, fr, env, 1);
         }
         if st.dirty { wl_present_frame(ffi, fs, fr, env, &mut w, &mut st); }
     }

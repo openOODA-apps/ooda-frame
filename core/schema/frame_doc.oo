@@ -1,11 +1,11 @@
 // # ooda-frame Schema & .oot Parser/Serializer
 //
-// Logline: Defines FramePane and FrameDoc structs with lossless .oot parsing and serialization.
+// Logline: Defines FramePane and FrameDoc structs with lossless .oot parsing, window/size, and serialization.
 // Setup: Pure data-model module using ooda-standard primitives; zero filesystem or process authority.
 // Beats:
-//   1. Parse compact key=value and pane=id|kind|source|props lines into FrameDoc.
-//   2. Serialize FrameDoc back to canonical .oot text for persistence and AI prompts.
-//   3. Provide pure helper lookups for pane indexing and mutation.
+//   1. Parse compact key=value (including window=tile|float|fullscreen, size=WxH) and pane= lines into FrameDoc.
+//   2. Serialize FrameDoc back to canonical .oot text, omitting default window=tile and empty size.
+//   3. Provide pure helpers for dimension resolution (frame_doc_dims) and pane indexing.
 
 pub type FramePane = struct {
     id: String,
@@ -19,6 +19,8 @@ pub type FrameDoc = struct {
     theme: String,
     layout: String,
     caps: String,
+    window: String,
+    size: String,
     panes: List[FramePane]
 };
 
@@ -26,8 +28,44 @@ pub fn frame_doc_default() -> FrameDoc {
     let mut panes: List[FramePane] = list_new();
     panes = list_push(panes, FramePane { id: "main", kind: "terminal", source: "ready", props: "" });
     return FrameDoc {
-        title: "ooda-frame", theme: "system", layout: "single", caps: "FsRead", panes: panes
+        title: "ooda-frame", theme: "system", layout: "single", caps: "FsRead",
+        window: "tile", size: "", panes: panes
     };
+}
+
+fn fd_parse_u32(s: String) -> Int {
+    let t: String = str_trim(s);
+    let n: Int = chars_len(t);
+    if n == 0 || n > 5 { return 0 - 1; }
+    let mut acc: Int = 0;
+    let mut i: Int = 0;
+    while i < n {
+        let ch: String = char_at(t, i);
+        if ch < "0" || ch > "9" { return 0 - 1; }
+        acc = acc * 10 + (ord(ch) - 48);
+        i = i + 1;
+    }
+    return acc;
+}
+
+pub fn frame_parse_size_dims(s: String) -> Int {
+    let t: String = str_trim(s);
+    let x: Int = str_index_of(t, "x");
+    if x <= 0 { return 0; }
+    let w: Int = fd_parse_u32(str_slice(t, 0, x));
+    let h: Int = fd_parse_u32(str_slice(t, x + 1, chars_len(t)));
+    if w <= 0 || h <= 0 { return 0; }
+    return (w << 16) | h;
+}
+
+pub fn frame_doc_dims(doc: FrameDoc, cli_dims: Int, cli_set: Bool) -> Int {
+    if cli_set && cli_dims > 0 { return cli_dims; }
+    if doc.size != "" {
+        let d: Int = frame_parse_size_dims(doc.size);
+        if d > 0 { return d; }
+    }
+    if cli_dims > 0 { return cli_dims; }
+    return (640 << 16) | 400;
 }
 
 pub fn frame_parse_pane(raw: String) -> Result[FramePane, String] {
@@ -54,6 +92,8 @@ pub fn frame_parse(src: String) -> Result[FrameDoc, String] {
     let mut theme: String = "system";
     let mut layout: String = "single";
     let mut caps: String = "FsRead";
+    let mut win: String = "tile";
+    let mut sz: String = "";
     let mut panes: List[FramePane] = list_new();
     let lines: List[String] = str_split(src, "\n");
     let mut i: Int = 0;
@@ -69,6 +109,8 @@ pub fn frame_parse(src: String) -> Result[FrameDoc, String] {
         else if k == "theme" { theme = v; }
         else if k == "layout" { layout = v; }
         else if k == "caps" { caps = v; }
+        else if k == "window" { win = v; }
+        else if k == "size" { sz = v; }
         else if k == "pane" {
             let pr: Result[FramePane, String] = frame_parse_pane(v);
             if pr.is_err() { return Err(match pr { Ok(_) => "", Err(e) => e }); }
@@ -78,7 +120,10 @@ pub fn frame_parse(src: String) -> Result[FrameDoc, String] {
         }
     }
     if list_len(panes) == 0 { return Err("frame must define at least one pane"); }
-    return Ok(FrameDoc { title: title, theme: theme, layout: layout, caps: caps, panes: panes });
+    return Ok(FrameDoc {
+        title: title, theme: theme, layout: layout, caps: caps,
+        window: win, size: sz, panes: panes
+    });
 }
 
 pub fn frame_serialize(doc: FrameDoc) -> String {
@@ -86,6 +131,8 @@ pub fn frame_serialize(doc: FrameDoc) -> String {
     out = out + "theme=" + doc.theme + "\n";
     out = out + "layout=" + doc.layout + "\n";
     out = out + "caps=" + doc.caps + "\n";
+    if doc.window != "" && doc.window != "tile" { out = out + "window=" + doc.window + "\n"; }
+    if doc.size != "" { out = out + "size=" + doc.size + "\n"; }
     let mut i: Int = 0;
     while i < list_len(doc.panes) {
         let p: FramePane = list_get(doc.panes, i);

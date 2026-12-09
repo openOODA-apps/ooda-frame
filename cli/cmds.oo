@@ -13,6 +13,7 @@ import "core/calc/eval.oo";
 import "core/render/frame_paint.oo";
 import "core/runtime/wl_host.oo";
 import "core/runtime/tui_host.oo";
+import "core/runtime/state.oo";
 
 pub fn load_valid_doc(fr: &FsReadCap, path: String) -> Result[FrameDoc, String] {
     if !frame_path_safe(path) || !path_exists(fr, path) {
@@ -36,7 +37,7 @@ fn parse_size_arg(s: String) -> List[Int] {
     return [if w < 160 { 160 } else { w }, if h < 120 { 120 } else { h }];
 }
 
-pub fn cmd_render(fr: &FsReadCap, fw: &FsWriteCap, env: &EnvCap, args: List[String]) -> Int {
+pub fn cmd_render(fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap, env: &EnvCap, args: List[String]) -> Int {
     let n: Int = list_len(args);
     if (n != 4 && n != 6) || list_get(args, 2) != "-o" {
         println("usage: ooda-frame render <file.oot> -o <out.ppm> [--size WxH]");
@@ -44,11 +45,13 @@ pub fn cmd_render(fr: &FsReadCap, fw: &FsWriteCap, env: &EnvCap, args: List[Stri
     }
     let mut rw: Int = 640;
     let mut rh: Int = 400;
+    let mut cli_set: Bool = false;
     if n == 6 {
         if list_get(args, 4) != "--size" { return 2; }
         let sz: List[Int] = parse_size_arg(list_get(args, 5));
         rw = list_get(sz, 0);
         rh = list_get(sz, 1);
+        cli_set = true;
     }
     let dr: Result[FrameDoc, String] = load_valid_doc(fr, list_get(args, 1));
     if dr.is_err() {
@@ -60,8 +63,11 @@ pub fn cmd_render(fr: &FsReadCap, fw: &FsWriteCap, env: &EnvCap, args: List[Stri
         println("ooda-frame render: rejected output path");
         return 2;
     }
-    let doc: FrameDoc = match dr { Ok(d) => d, Err(_) => frame_doc_default() };
-    let pr: Result[Bool, String] = frame_paint_to_ppm(fr, fw, env, doc, out_p, rw, rh);
+    let doc0: FrameDoc = match dr { Ok(d) => d, Err(_) => frame_doc_default() };
+    let mut st: FrameRunState = frame_run_state_new(doc0);
+    frame_state_tick(&mut st, proc, fr, env, 0);
+    let dims: Int = frame_doc_dims(st.doc, (rw << 16) | rh, cli_set);
+    let pr: Result[Bool, String] = frame_paint_to_ppm(fr, fw, env, st.doc, out_p, (dims >> 16) & 65535, dims & 65535);
     if pr.is_err() {
         println("ooda-frame render: " + match pr { Ok(_) => "", Err(e) => e });
         return 1;
@@ -73,14 +79,13 @@ pub fn cmd_render(fr: &FsReadCap, fw: &FsWriteCap, env: &EnvCap, args: List[Stri
 pub fn cmd_run(fs: &FsCap, fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap,
     env: &EnvCap, ffi: &FfiCap, args: List[String]) -> Int {
     let n: Int = list_len(args);
-    if n < 2 {
-        println("usage: ooda-frame run <file.oot> [--size WxH] [--tui]");
-        return 2;
-    }
+    let has_file: Bool = n >= 2 && !str_starts_with(list_get(args, 1), "--");
+    let fpath: String = if has_file { list_get(args, 1) } else { "frames/home.oot" };
     let mut rw: Int = 640;
     let mut rh: Int = 400;
+    let mut cli_set: Bool = false;
     let mut force_tui: Bool = false;
-    let mut i: Int = 2;
+    let mut i: Int = if has_file { 2 } else { 1 };
     while i < n {
         let fl: String = list_get(args, i);
         if fl == "--tui" {
@@ -90,13 +95,14 @@ pub fn cmd_run(fs: &FsCap, fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap,
             let sz: List[Int] = parse_size_arg(list_get(args, i + 1));
             rw = list_get(sz, 0);
             rh = list_get(sz, 1);
+            cli_set = true;
             i = i + 2;
         } else {
-            println("usage: ooda-frame run <file.oot> [--size WxH] [--tui]");
+            println("usage: ooda-frame run [file.oot] [--size WxH] [--tui]");
             return 2;
         }
     }
-    let dr: Result[FrameDoc, String] = load_valid_doc(fr, list_get(args, 1));
+    let dr: Result[FrameDoc, String] = load_valid_doc(fr, fpath);
     if dr.is_err() {
         println("ooda-frame run: " + match dr { Ok(_) => "", Err(e) => e });
         return 2;
@@ -104,5 +110,5 @@ pub fn cmd_run(fs: &FsCap, fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap,
     let doc: FrameDoc = match dr { Ok(d) => d, Err(_) => frame_doc_default() };
     let wl: String = match env_get(env, "WAYLAND_DISPLAY") { Ok(s) => str_trim(s), Err(_) => "" };
     if force_tui || wl == "" { return frame_run_tui(fr, env, doc, 76); }
-    return frame_run_wayland(fs, fr, fw, proc, env, ffi, doc, (rw << 16) | rh);
+    return frame_run_wayland(fs, fr, fw, proc, env, ffi, doc, frame_doc_dims(doc, (rw << 16) | rh, cli_set));
 }

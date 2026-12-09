@@ -1,7 +1,9 @@
 title=Calculator (Frame Pin)
 theme=system
-layout=split_h
+layout=split_v
 caps=FsRead,Env
-pane=display|calc|0x800 + (1920 * 1080) / 16|DEC 131648  HEX 0x20240  BIN 0b100000001001000000  OCT 0o401100
+window=float
+size=380x520
+pane=display|calc|0x800 + (1920 * 1080) / 16|DEC 131648  HEX 0x20240
 pane=keypad|controls|7 8 9 / 4 5 6 * 1 2 3 - C 0 = + ( ) M+ MR MC|eval
-pane=tape|table|ITEM,VALUE,HEX;(1920*1080)/16,129600,0x1fa40;100 km->mi,62 mi,-;25 C->F,77 F,-;stats(10-40),mean:25 sum:100,-|tape
+pane=tape|table|ITEM,VALUE,HEX;(1920*1080)/16,129600,0x1fa40;0x800+129600,131648,0x20240|tape

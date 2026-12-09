@@ -1,199 +1,111 @@
-// # ooda-frame Interactive Runtime State & Input Dispatch
+// # ooda-frame Interactive Runtime State, 1Hz Live Tick & Input Dispatch
 //
-// Logline: Tracks focused pane, calc input buffer, image gallery index, table scroll, and morph prompt state.
-// Setup: Pure state machine over FrameDoc and UiRect hitboxes; zero platform or Wayland dependencies.
+// Logline: Dispatches 1Hz live ticks, declarative control clicks, and keyboard input on FrameRunState.
+// Setup: Imports state_types.oo, pane_actions.oo, pane_dispatch.oo, state_keys.oo, and live_source.oo.
 // Beats:
-//   1. Initialize FrameRunState from FrameDoc, scanning calc/image/table panes.
-//   2. Handle pointer clicks on calculator keypad buttons and focus switching.
-//   3. Handle keyboard input for calc evaluation, '/' morph bar, 'p' pin, and Esc close.
+//   1. Advance stopwatch/countdown and refresh live:clock/telemetry/fleet/pins on 1Hz tick.
+//   2. Dispatch declarative controls clicks by props (eval, timer, media, fleet, scratch, hub).
+//   3. Forward keyboard events to sk_handle_key and 'r' refresh.
 
 import "core/schema/frame_doc.oo";
 import "core/render/layout.oo";
-import "core/calc/eval.oo";
-import "core/morph/ai_morph.oo";
-import "core/pin/store.oo";
 import "core/runtime/live_source.oo";
+import "core/runtime/pane_actions.oo";
+import "core/runtime/pane_dispatch.oo";
+import "core/runtime/state_types.oo";
+import "core/runtime/state_keys.oo";
 
-pub type FrameRunState = struct {
-    doc: FrameDoc,
-    focus_pane: Int,
-    calc_expr: String,
-    morph_on: Bool,
-    morph_buf: String,
-    status_msg: String,
-    trust: TrustActionState,
-    dirty: Bool,
-    quit: Bool
-};
-
-pub fn frame_run_state_new(doc: FrameDoc) -> FrameRunState {
-    let mut expr: String = "";
-    let mut i: Int = 0;
-    while i < list_len(doc.panes) {
-        let p: FramePane = list_get(doc.panes, i);
-        if p.kind == "calc" && expr == "" { expr = p.source; }
-        i = i + 1;
+pub fn frame_state_tick(st: &mut FrameRunState, proc: &ProcessCap, fr: &FsReadCap, env: &EnvCap, dt_sec: Int) {
+    if st.timer_running && dt_sec > 0 {
+        if st.timer_cd > 0 { st.timer_cd = if st.timer_cd > dt_sec { st.timer_cd - dt_sec } else { 0 }; }
+        else { st.timer_sec = st.timer_sec + dt_sec; }
     }
-    return FrameRunState {
-        doc: doc, focus_pane: 0, calc_expr: expr, morph_on: false,
-        morph_buf: "", status_msg: "ready", trust: trust_action_init(), dirty: true, quit: false
-    };
+    let t_txt: String = pa_timer_format(proc, st.timer_sec, st.timer_running, st.timer_cd, &st.timer_laps);
+    let mut chg: Bool = false;
+    let nd: FrameDoc = pd_tick_doc(st.doc, proc, fr, env, t_txt, &mut chg);
+    if chg {
+        st.doc = nd;
+        st.dirty = true;
+    }
 }
 
-fn fr_apply_calc_key(st: &mut FrameRunState, tok: String) {
-    if tok == "C" { st.calc_expr = ""; }
-    else if tok == "=" {
-        let r: Result[Int, String] = frame_calc_eval(st.calc_expr);
-        if r.is_ok() {
-            let v: Int = match r { Ok(n) => n, Err(_) => 0 };
-            st.status_msg = "= " + v.to_string() + " (" + frame_to_hex(v) + ")";
-        } else {
-            st.status_msg = "calc err";
-        }
-    } else {
-        st.calc_expr = st.calc_expr + tok;
-    }
-    let mut d: FrameDoc = st.doc;
-    let mut i: Int = 0;
-    while i < list_len(d.panes) {
-        let mut p: FramePane = list_get(d.panes, i);
-        if p.kind == "calc" {
-            p.source = if st.calc_expr == "" { "0" } else { st.calc_expr };
-            d.panes = list_set(d.panes, i, p);
-        }
-        i = i + 1;
-    }
-    st.doc = d;
-    st.dirty = true;
-}
-
-fn fr_click_controls(st: &mut FrameRunState, r: UiRect, p: FramePane, px: Int, py: Int) {
-    let toks: List[String] = str_split(p.source, " ");
-    let mut cols: Int = if r.w < 180 { 2 } else { 4 };
-    if list_len(toks) < cols { cols = list_len(toks); }
-    if cols < 1 { cols = 1; }
-    let bw: Int = (r.w - 20 - (cols - 1) * 6) / cols;
-    let mut bi: Int = 0;
-    while bi < list_len(toks) && bi < 16 {
-        let bx: Int = r.x + 10 + (bi % cols) * (bw + 6);
-        let by: Int = r.y + 26 + (bi / cols) * 28;
-        if ui_rect_contains(ui_rect_new(bx, by, bw, 22), px, py) {
-            fr_apply_calc_key(st, list_get(toks, bi));
+fn fr_dispatch_sys(st: &mut FrameRunState, proc: &ProcessCap, fr: &FsReadCap, fw: &FsWriteCap,
+    env: &EnvCap, props: String, tok: String) {
+    if props == "fleet" {
+        if tok == "Refresh" {
+            frame_state_tick(st, proc, fr, env, 0);
             return;
         }
-        bi = bi + 1;
+        let act: String = if tok == "Ping" { "probe:hostname" } else { "probe:uname" };
+        frame_action_request(&mut st.trust, tok, act);
+        return;
+    }
+    if props == "scratch" {
+        st.scratch_buf = pd_scratch_btn(fr, fw, env, st.scratch_buf, &mut st.scratch_wrap, tok);
+        st.doc = pa_set_pane(st.doc, "terminal", st.scratch_buf, "scratch");
+        return;
+    }
+    if props == "hub" {
+        let mut sw: Bool = false;
+        let nd: FrameDoc = pd_hub_btn(st.doc, fr, fw, env, tok, &mut sw);
+        if sw { st.doc = nd; }
+        if sw { st.focus_pane = 0; }
     }
 }
 
-pub fn frame_state_click(st: &mut FrameRunState, w: Int, h: Int, px: Int, py: Int) {
+fn fr_dispatch_btn(st: &mut FrameRunState, proc: &ProcessCap, fr: &FsReadCap, fw: &FsWriteCap,
+    env: &EnvCap, props: String, tok: String) {
+    st.dirty = true;
+    if props == "eval" || props == "" {
+        st.calc_tape = pa_calc_tape(st.calc_tape, st.calc_expr, tok);
+        st.doc = pa_calc_key(st.doc, st.calc_expr, &mut st.calc_mem, &st.calc_tape, tok);
+        let idx: Int = frame_find_pane(st.doc, "display");
+        if idx >= 0 { st.calc_expr = list_get(st.doc.panes, idx).source; }
+        return;
+    }
+    if props == "timer" {
+        st.timer_laps = pd_timer_laps(st.timer_laps, st.timer_sec, tok);
+        st.timer_sec = pd_timer_btn(st.timer_sec, &mut st.timer_running, &mut st.timer_cd, tok);
+        frame_state_tick(st, proc, fr, env, 0);
+        return;
+    }
+    if props == "media" {
+        st.doc = pa_media_btn(st.doc, &mut st.media_idx, &mut st.media_zoom, tok);
+        return;
+    }
+    fr_dispatch_sys(st, proc, fr, fw, env, props, tok);
+}
+
+pub fn frame_state_click(st: &mut FrameRunState, proc: &ProcessCap, fr: &FsReadCap, fw: &FsWriteCap,
+    env: &EnvCap, dims: Int, pos: Int) {
+    let w: Int = (dims >> 16) & 65535;
+    let h: Int = dims & 65535;
+    let px: Int = (pos >> 16) & 65535;
+    let py: Int = pos & 65535;
     let sk: FrameSkeleton = frame_skeleton_rects(w, h, st.morph_on);
     let rects: List[UiRect] = frame_layout_panes(sk.body, st.doc.layout, list_len(st.doc.panes));
     let mut i: Int = 0;
     while i < list_len(st.doc.panes) && i < list_len(&rects) {
         let r: UiRect = list_get(&rects, i);
-        if ui_rect_contains(r, px, py) {
-            st.focus_pane = i;
-            st.dirty = true;
-            let p: FramePane = list_get(st.doc.panes, i);
-            if p.kind == "controls" { fr_click_controls(st, r, p, px, py); }
-            return;
+        if !ui_rect_contains(r, px, py) {
+            i = i + 1;
+            continue;
         }
-        i = i + 1;
-    }
-}
-
-fn fr_handle_morph_key(st: &mut FrameRunState, proc: &ProcessCap, env: &EnvCap, key: Int, ch: String) {
-    if key == 28 && st.morph_buf != "" {
-        let mr: Result[FrameDoc, String] = frame_morph_apply(proc, env, st.doc, st.morph_buf);
-        if mr.is_ok() {
-            st.doc = match mr { Ok(d) => d, Err(_) => st.doc };
-            st.status_msg = "morphed";
-        }
-        st.morph_on = false;
+        st.focus_pane = i;
         st.dirty = true;
+        let p: FramePane = list_get(st.doc.panes, i);
+        if p.kind != "controls" { return; }
+        let tok: String = pd_hit_control(r, p, px, py);
+        if tok != "" { fr_dispatch_btn(st, proc, fr, fw, env, p.props, tok); }
         return;
     }
-    if key == 14 && chars_len(st.morph_buf) > 0 {
-        st.morph_buf = str_slice(st.morph_buf, 0, chars_len(st.morph_buf) - 1);
-        st.dirty = true;
-        return;
-    }
-    if ch != "" {
-        st.morph_buf = st.morph_buf + ch;
-        st.dirty = true;
-    }
-}
-
-fn fr_refresh_sources(st: &mut FrameRunState, proc: &ProcessCap) {
-    let mut d: FrameDoc = st.doc;
-    let mut j: Int = 0;
-    while j < list_len(d.panes) {
-        let mut p: FramePane = list_get(d.panes, j);
-        if str_starts_with(p.source, "cmd:") {
-            p.source = frame_eval_source(proc, p.source);
-            d.panes = list_set(d.panes, j, p);
-        }
-        j = j + 1;
-    }
-    st.doc = d;
-    st.status_msg = "refreshed";
-    st.dirty = true;
 }
 
 pub fn frame_state_key(st: &mut FrameRunState, proc: &ProcessCap, fr: &FsReadCap, fw: &FsWriteCap,
     env: &EnvCap, key: Int, ch: String) {
-    if key == 1 {
-        if st.morph_on {
-            st.morph_on = false;
-        } else {
-            st.quit = true;
-        }
-        st.dirty = true;
+    if !st.morph_on && ch == "r" {
+        frame_state_tick(st, proc, fr, env, 0);
         return;
     }
-    if key == 15 {
-        st.focus_pane = (st.focus_pane + 1) % list_len(st.doc.panes);
-        st.dirty = true;
-        return;
-    }
-    if ch == "/" && !st.morph_on {
-        st.morph_on = true;
-        st.morph_buf = "";
-        st.dirty = true;
-        return;
-    }
-    if st.morph_on {
-        fr_handle_morph_key(st, proc, env, key, ch);
-        return;
-    }
-    if st.trust.pending {
-        if ch == "y" || key == 28 {
-            st.status_msg = frame_action_confirm(&mut st.trust, proc);
-        } else if ch == "n" || key == 1 {
-            frame_action_cancel(&mut st.trust);
-            st.status_msg = "cancelled";
-        }
-        st.dirty = true;
-        return;
-    }
-    if ch == "r" {
-        fr_refresh_sources(st, proc);
-        return;
-    }
-    if ch == "p" {
-        let _pr: Result[String, String] = pin_save(fr, fw, env, "active-frame", st.doc);
-        st.status_msg = "pinned";
-        st.dirty = true;
-        return;
-    }
-    if key == 14 && chars_len(st.calc_expr) > 0 {
-        st.calc_expr = str_slice(st.calc_expr, 0, chars_len(st.calc_expr) - 1);
-        fr_apply_calc_key(st, "");
-        return;
-    }
-    if key == 28 {
-        fr_apply_calc_key(st, "=");
-        return;
-    }
-    if ch != "" { fr_apply_calc_key(st, ch); }
+    sk_handle_key(st, proc, fr, fw, env, key, ch);
 }

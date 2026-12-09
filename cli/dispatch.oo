@@ -112,7 +112,10 @@ fn cmd_pins(fr: &FsReadCap, fw: &FsWriteCap, env: &EnvCap, args: List[String]) -
 
 pub fn frame_cli_dispatch(fs: &FsCap, fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap,
     env: &EnvCap, ffi: &FfiCap, args: List[String]) -> Result[Int, String] {
-    if list_len(args) == 0 || list_get(args, 0) == "--help" || list_get(args, 0) == "-h" {
+    if list_len(args) == 0 {
+        return Ok(cmd_run(fs, fr, fw, proc, env, ffi, ["run", "frames/home.oot"]));
+    }
+    if list_get(args, 0) == "--help" || list_get(args, 0) == "-h" {
         cli_usage();
         return Ok(0);
     }
@@ -162,7 +165,7 @@ pub fn frame_cli_dispatch(fs: &FsCap, fr: &FsReadCap, fw: &FsWriteCap, proc: &Pr
         return Ok(0);
     }
     if sub == "run" { return Ok(cmd_run(fs, fr, fw, proc, env, ffi, args)); }
-    if sub == "render" { return Ok(cmd_render(fr, fw, env, args)); }
+    if sub == "render" { return Ok(cmd_render(fr, fw, proc, env, args)); }
     if sub == "morph" { return Ok(cmd_morph(fr, fw, proc, env, args)); }
     if sub == "pin" || sub == "unpin" || sub == "pins" { return Ok(cmd_pins(fr, fw, env, args)); }
     println("ooda-frame: unknown subcommand: " + sub);

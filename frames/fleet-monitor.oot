@@ -2,6 +2,8 @@ title=Fleet Node Monitor
 theme=system
 layout=split_h
 caps=FsRead,Process,Env
-pane=nodes|table|NODE,ROLE,STATE,LOAD;ringmaster,gpu-build,ONLINE,0.42;spotlight,ci-runner,ONLINE,0.18;zebes,qemu-iso,ONLINE,0.27;local,coordinator,ACTIVE,0.91|live
-pane=telemetry|terminal|Uptime, kernel, and cap audit streamed via allowlisted source=cmd: probes with strict column truncation and word-wrap.|live
-pane=actions|controls|Refresh Probe Reset|actions
+window=tile
+size=980x600
+pane=nodes|table|live:fleet|live
+pane=telemetry|terminal|cmd:uname|live
+pane=actions|controls|Refresh Probe Ping|fleet

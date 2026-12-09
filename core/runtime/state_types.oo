@@ -1,0 +1,51 @@
+// # ooda-frame Runtime State Types & Constructor
+//
+// Logline: Defines FrameRunState and its default initializer for interactive FrameDocs.
+// Setup: Pure data-model module over FrameDoc and TrustActionState.
+// Beats:
+//   1. Hold focused pane, calc memory/tape, timer, media zoom, scratchpad, and morph state.
+//   2. Initialize state from FrameDoc panes cleanly.
+
+import "core/schema/frame_doc.oo";
+import "core/runtime/live_source.oo";
+
+pub type FrameRunState = struct {
+    doc: FrameDoc,
+    focus_pane: Int,
+    calc_expr: String,
+    calc_mem: Int,
+    calc_tape: List[String],
+    timer_sec: Int,
+    timer_running: Bool,
+    timer_cd: Int,
+    timer_laps: List[String],
+    media_idx: Int,
+    media_zoom: Int,
+    scratch_buf: String,
+    scratch_wrap: Bool,
+    morph_on: Bool,
+    morph_buf: String,
+    status_msg: String,
+    trust: TrustActionState,
+    dirty: Bool,
+    quit: Bool
+};
+
+pub fn frame_run_state_new(doc: FrameDoc) -> FrameRunState {
+    let mut expr: String = "";
+    let mut scr: String = "";
+    let mut i: Int = 0;
+    while i < list_len(doc.panes) {
+        let p: FramePane = list_get(doc.panes, i);
+        if p.kind == "calc" && expr == "" { expr = p.source; }
+        if p.kind == "terminal" && p.props == "scratch" { scr = p.source; }
+        i = i + 1;
+    }
+    return FrameRunState {
+        doc: doc, focus_pane: 0, calc_expr: expr, calc_mem: 0, calc_tape: list_new(),
+        timer_sec: 0, timer_running: false, timer_cd: 0, timer_laps: list_new(),
+        media_idx: 0, media_zoom: 100, scratch_buf: scr, scratch_wrap: true,
+        morph_on: false, morph_buf: "", status_msg: "ready", trust: trust_action_init(),
+        dirty: true, quit: false
+    };
+}

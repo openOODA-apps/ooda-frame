@@ -1,0 +1,83 @@
+// # ooda-frame Keyboard Input Handler
+//
+// Logline: Handles Esc/Tab/morph/Trust/scratchpad/calc keyboard events on FrameRunState.
+// Setup: Imports state_types.oo, pane_actions.oo, pane_dispatch.oo, and pin/store.oo.
+// Beats:
+//   1. Handle Esc, Tab, '/' morph bar, Trust Strip y/n, and scratchpad text editing.
+//   2. Forward remaining calculator keys to pa_calc_key.
+
+import "core/schema/frame_doc.oo";
+import "core/pin/store.oo";
+import "core/runtime/live_source.oo";
+import "core/runtime/pane_actions.oo";
+import "core/runtime/pane_dispatch.oo";
+import "core/runtime/state_types.oo";
+
+fn sk_apply_calc(st: &mut FrameRunState, tok: String) {
+    st.calc_tape = pa_calc_tape(st.calc_tape, st.calc_expr, tok);
+    st.doc = pa_calc_key(st.doc, st.calc_expr, &mut st.calc_mem, &st.calc_tape, tok);
+    let idx: Int = frame_find_pane(st.doc, "display");
+    if idx >= 0 { st.calc_expr = list_get(st.doc.panes, idx).source; }
+    st.dirty = true;
+}
+
+fn sk_handle_text(st: &mut FrameRunState, fr: &FsReadCap, fw: &FsWriteCap,
+    env: &EnvCap, key: Int, ch: String) {
+    if st.focus_pane < list_len(st.doc.panes) {
+        if list_get(st.doc.panes, st.focus_pane).props == "scratch" {
+            st.scratch_buf = pd_scratch_buf(st.scratch_buf, key, ch);
+            st.doc = pa_set_pane(st.doc, "terminal", st.scratch_buf, "scratch");
+            st.dirty = true;
+            return;
+        }
+    }
+    if ch == "p" {
+        let _pr: Result[String, String] = pin_save(fr, fw, env, "active-frame", st.doc);
+        st.dirty = true;
+        return;
+    }
+    if key == 14 && chars_len(st.calc_expr) > 0 {
+        st.calc_expr = str_slice(st.calc_expr, 0, chars_len(st.calc_expr) - 1);
+        sk_apply_calc(st, "");
+        return;
+    }
+    if key == 28 {
+        sk_apply_calc(st, "=");
+        return;
+    }
+    if ch != "" { sk_apply_calc(st, ch); }
+}
+
+pub fn sk_handle_key(st: &mut FrameRunState, proc: &ProcessCap, fr: &FsReadCap, fw: &FsWriteCap,
+    env: &EnvCap, key: Int, ch: String) {
+    if key == 1 {
+        if st.morph_on { st.morph_on = false; }
+        else { st.quit = true; }
+        st.dirty = true;
+        return;
+    }
+    if key == 15 {
+        st.focus_pane = (st.focus_pane + 1) % list_len(st.doc.panes);
+        st.dirty = true;
+        return;
+    }
+    if ch == "/" && !st.morph_on {
+        st.morph_on = true;
+        st.morph_buf = "";
+        st.dirty = true;
+        return;
+    }
+    if st.morph_on {
+        st.morph_buf = pd_morph_buf(st.morph_buf, key, ch);
+        st.doc = pd_morph_apply_key(st.doc, proc, env, st.morph_buf, &mut st.morph_on, key);
+        st.dirty = true;
+        return;
+    }
+    if st.trust.pending {
+        if ch == "y" || key == 28 { st.status_msg = frame_action_confirm(&mut st.trust, proc); }
+        else if ch == "n" { frame_action_cancel(&mut st.trust); }
+        st.dirty = true;
+        return;
+    }
+    sk_handle_text(st, fr, fw, env, key, ch);
+}

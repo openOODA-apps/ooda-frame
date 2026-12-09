@@ -40,7 +40,8 @@ fn win32_handle_msg(proc: &ProcessCap, fr: &FsReadCap, fw: &FsWriteCap, env: &En
         let ch: String = bytes_to_str(bytes_push(bytes_new(), wp));
         frame_state_key(st, proc, fr, fw, env, 0, ch);
     } else if m == 513 {
-        frame_state_click(st, rw, rh, lp & 65535, (lp >> 16) & 65535);
+        let pos: Int = ((lp & 65535) << 16) | ((lp >> 16) & 65535);
+        frame_state_click(st, proc, fr, fw, env, (rw << 16) | rh, pos);
     }
 }
 
@@ -69,9 +70,16 @@ pub fn frame_run_win32(fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap,
         return 1;
     }
     let mut st: FrameRunState = frame_run_state_new(doc);
+    frame_state_tick(&mut st, proc, fr, env, 0);
     let t0: Int = GetTickCount64() as Int;
+    let mut last_tick: Int = t0;
     let mut blits: Int = 0;
     while !st.quit {
+        let now: Int = GetTickCount64() as Int;
+        if (now - last_tick) >= 1000 {
+            last_tick = now;
+            frame_state_tick(&mut st, proc, fr, env, 1);
+        }
         let fc: FrameCanvas = if st.dirty { frame_paint_doc(fr, env, st.doc, rw, rh) } else { fc_new(1, 1, 0) };
         let rc: Int = win32_blit_hwnd(ffi, hwnd, &fc, st.dirty);
         if rc < 0 { break; }
