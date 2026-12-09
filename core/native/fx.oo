@@ -1,66 +1,24 @@
-// # ooda-frame Native 3D Weighted Card & Button FX (Zero-Alloc VMO)
+// # ooda-frame Native 3D Weighted Card & Button FX (Delegates to ooda-standard/core/app/ui/native/kit.oo)
 //
-// Logline: Renders multi-layer drop shadows, vertical gradients, bevel highlights, and press-down spring FX.
+// Logline: Thin bridge delegating frame cards and tactile 3D buttons to the canonical Omarchy+GNOME UI kit.
 // Setup: Pure --target x86_64-openooda --forbid-recursion; zero heap allocations.
 // Beats:
-//   1. Clamped integer RGB shading (fr_shade_rgb) for gradients, shadows, and bevels.
-//   2. Elevated rounded card renderer (fr_card_3d) with soft + contact shadows and top highlight.
-//   3. Tactile web-grade button renderer (fr_btn_3d) with hover glow and 3-stage press-down spring.
+//   1. Wrap FrSurf -> UiNSurf so all frame widgets share ooda-standard's canonical kit.oo rendering.
+//   2. Expose fr_shade_rgb, fr_card_3d, fr_btn_3d, and fr_calc_hit_bi cleanly.
 
 import "core/native/proto.oo";
+import "ooda-standard/core/app/ui/native/kit.oo";
+
+fn fr_nsurf(s: FrSurf) -> UiNSurf {
+    return UiNSurf { cw: s.cw, w: s.w, h: s.h, fmt: s.fmt };
+}
 
 pub fn fr_shade_rgb(rgb: Int, delta: Int) -> Int {
-    let mut r: Int = ((rgb >> 16) & 255) + delta;
-    let mut g: Int = ((rgb >> 8) & 255) + delta;
-    let mut b: Int = (rgb & 255) + delta;
-    if r < 0 { r = 0; }
-    if r > 255 { r = 255; }
-    if g < 0 { g = 0; }
-    if g > 255 { g = 255; }
-    if b < 0 { b = 0; }
-    if b > 255 { b = 255; }
-    return (r << 16) | (g << 8) | b;
+    return ui_n_shade(rgb, delta);
 }
 
 pub fn fr_card_3d(s: FrSurf, x: Int, y: Int, rw: Int, rh: Int, rad: Int) {
-    let bg: Int = fr_pal(s.cw, 0);
-    let card: Int = fr_pal(s.cw, 1);
-    let border: Int = fr_pal(s.cw, 3);
-    fr_rrect_fill(s, x, y + 3, rw, rh, rad, fr_shade_rgb(bg, 0 - 10));
-    fr_rrect_fill(s, x, y + 1, rw, rh, rad, fr_shade_rgb(bg, 0 - 18));
-    fr_rrect_fill(s, x, y, rw, rh, rad, card);
-    fr_rrect_border(s, x, y, rw, rh, rad, border);
-    if rw > rad * 2 {
-        fr_fill_rect(s, x + rad, y + 1, rw - 2 * rad, 1, fr_shade_rgb(card, 14));
-    }
-}
-
-fn fr_btn_shadow(s: FrSurf, x: Int, y: Int, rw: Int, rh: Int, depth: Int) {
-    let bg: Int = fr_pal(s.cw, 0);
-    if depth == 0 {
-        fr_rrect_fill(s, x, y + 3, rw, rh, 6, fr_shade_rgb(bg, 0 - 12));
-        fr_rrect_fill(s, x, y + 1, rw, rh, 6, fr_shade_rgb(bg, 0 - 22));
-    } else if depth == 1 {
-        fr_rrect_fill(s, x, y + 2, rw, rh, 6, fr_shade_rgb(bg, 0 - 18));
-    }
-}
-
-fn fr_btn_fill(s: FrSurf, x: Int, by: Int, rw: Int, rh: Int, face: Int) {
-    let mut r: Int = 6;
-    if r * 2 > rw { r = rw / 2; }
-    if r * 2 > rh { r = rh / 2; }
-    let denom: Int = if rh > 1 { rh - 1 } else { 1 };
-    let mut row: Int = 0;
-    while row < rh {
-        let mut k: Int = r;
-        if row < r { k = row; }
-        if row >= rh - r { k = rh - 1 - row; }
-        let ins: Int = fr_rrect_inset(k, r);
-        if rw - 2 * ins > 0 {
-            fr_fill_rect(s, x + ins, by + row, rw - 2 * ins, 1, fr_shade_rgb(face, 14 - (24 * row) / denom));
-        }
-        row = row + 1;
-    }
+    ui_n_card(fr_nsurf(s), x, y, rw, rh, rad);
 }
 
 pub fn fr_calc_hit_bi(w: Int, h: Int, cx: Int, cy: Int) -> Int {
@@ -84,21 +42,5 @@ pub fn fr_calc_hit_bi(w: Int, h: Int, cx: Int, cy: Int) -> Int {
 }
 
 pub fn fr_btn_3d(s: FrSurf, pos: Int, sz: Int, base_rgb: Int, bd_rgb: Int, state: Int) -> Int {
-    let x: Int = pos >> 32;
-    let y: Int = pos & 4294967295;
-    let rw: Int = sz >> 32;
-    let rh: Int = sz & 4294967295;
-    let hover: Int = (state >> 4) & 1;
-    let depth: Int = state & 7;
-    let by: Int = y + depth;
-    fr_btn_shadow(s, x, y, rw, rh, depth);
-    let face: Int = if depth > 0 { fr_shade_rgb(base_rgb, 0 - 12) }
-        else if hover != 0 { fr_shade_rgb(base_rgb, 18) } else { base_rgb };
-    fr_btn_fill(s, x, by, rw, rh, face);
-    fr_rrect_border(s, x, by, rw, rh, 6, if hover != 0 || depth > 0 { fr_pal(s.cw, 6) } else { bd_rgb });
-    if rw > 12 && rh > 4 {
-        fr_fill_rect(s, x + 6, by + 1, rw - 12, 1, fr_shade_rgb(face, 28));
-        fr_fill_rect(s, x + 6, by + rh - 2, rw - 12, 1, fr_shade_rgb(face, 0 - 22));
-    }
-    return by;
+    return ui_n_btn(fr_nsurf(s), pos, sz, base_rgb, bd_rgb, state);
 }

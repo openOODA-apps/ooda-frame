@@ -1,5 +1,5 @@
 name=ooda-frame
-version=0.3.0
+version=0.4.0
 layer=apps
 description=Universal low-token AI-morphed native viewport with pinnable .oot definitions, calculator, and QOI picture viewer.
 caps=FsRead,FsWrite,Fs,Process,Env,Ffi
