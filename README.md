@@ -1,12 +1,26 @@
-# `ooda-frame`
+# `ooda-frame` · [CLI] [Frame]
 
-Universal low-token AI-morphed native viewport (`v0.9.1`) for openOODA. Renders `.oot` frames across TUI/PPM/Wayland and pure-native `CW_*` VMO surfaces (`ooda-frame-native`) with 17 flat Omarchy views, slim 24px window chrome (`Min`/`Max`/`Float-Tile`/`Close`), and live 41-theme `op 29` `ooda-theme` Settings integration.
+Universal low-token AI-morphed native viewport hosting pinnable `.oot` frame definitions.
 
+## Scope & Boundary
+- **OWNS**: `.oot` frame runtime (`run`, `render`, `morph`, `pin`, `unpin`, `pins`) and built-in frame slugs.
+- **DELEGATES**: `ooda-standard` (filesystem, process, FFI, theme).
+- **BOUNDARY**: `standalone-binary` (the native host binary that pins and runs `.oot` frames).
+
+## Quickstart
 ```sh
-make build
-make test
-ooda-frame render frames/calculator.oot -o /tmp/calc.ppm
-ooda-frame eval "2048*16+512"
-ooda-frame pin frames/calculator.oot --name calculator
+ooda-package install ooda-frame           # ADR-005 minisign verified (catalog/registry.pub)
 ooda-frame pins
+ooda-frame run frames/calculator.oot
+ooda-frame --help
 ```
+
+## Verify, Targets & Security
+```sh
+make verify && make build && make test && make det
+```
+- **Targets**: `openooda,linux,windows` (`linux` static `0 NEEDED`/`0 INTERP`; `windows` PE32+ CUI `.exe` Subsystem=3)
+- **Capabilities (`CapReg64`)**: `FsRead,FsWrite,Fs,Process,Env,Ffi`
+- **Purity**: `pure .oo` (`x86_64-openooda`, `--forbid-recursion`)
+- **Manifest**: [`ooda.pkg`](ooda.pkg) · **Docs**: [`AGENTS.md`](AGENTS.md)
+- **Links**: [openooda.org](https://openooda.org) · [Issues](https://github.com/openOODA/openOODA/issues) · [LICENSE](LICENSE)
