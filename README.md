@@ -9,10 +9,10 @@ Universal low-token AI-morphed native viewport hosting pinnable `.oot` frame def
 
 ## Quickstart
 ```sh
-ooda-package install ooda-frame           # ADR-005 minisign verified (catalog/registry.pub)
+ooda install ooda-frame  # or: ooda-package install ooda-frame
 ooda-frame pins
 ooda-frame run frames/calculator.oot
-ooda-frame --help
+ooda frame --help  # or: ooda-frame --help
 ```
 
 ## Verify, Targets & Security
