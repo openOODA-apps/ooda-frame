@@ -23,4 +23,5 @@ make verify && make build && make test && make det
 - **Capabilities (`CapReg64`)**: `FsRead,FsWrite,Fs,Process,Env,Ffi`
 - **Purity**: `pure .oo` (`x86_64-openooda`, `--forbid-recursion`)
 - **Manifest**: [`ooda.pkg`](ooda.pkg) · **Docs**: [`AGENTS.md`](AGENTS.md)
-- **Links**: [openooda.org](https://openooda.org) · [Issues](https://github.com/openOODA/openOODA/issues) · [LICENSE](LICENSE)
+- **Links**: [openooda.org](https://openooda.org) · [Issues](https://github.com/openOODA/openOODA/issues)
+- **License**: [Apache-2.0](https://github.com/openOODA/openOODA/blob/master/LICENSE)
