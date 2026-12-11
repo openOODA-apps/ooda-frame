@@ -12,13 +12,15 @@ import "core/schema/validate.oo";
 import "ooda-standard/fs/os/fs/fs.oo";
 
 pub fn pin_frames_dir(env: &EnvCap) -> String {
+    let xdg: String = match env_get(env, "XDG_DATA_HOME") { Ok(s) => s, Err(_) => "" };
+    if xdg != "" && str_starts_with(xdg, "/") { return xdg + "/ooda-frame/frames"; }
+    let h: String = match env_get(env, "HOME") { Ok(s) => s, Err(_) => "" };
+    if h != "" && str_starts_with(h, "/") { return h + "/.local/share/ooda-frame/frames"; }
     let oh: String = match env_get(env, "OPENOODA_HOME") { Ok(s) => s, Err(_) => "" };
     if oh != "" { return oh + "/frames"; }
     let ah: String = match env_get(env, "OODA_HOME") { Ok(s) => s, Err(_) => "" };
     if ah != "" { return ah + "/frames"; }
-    let h: String = match env_get(env, "HOME") { Ok(s) => s, Err(_) => "" };
-    if h == "" { return ""; }
-    return h + "/.openooda/frames";
+    return "";
 }
 
 pub fn pin_slug_ok(slug: String) -> Bool {

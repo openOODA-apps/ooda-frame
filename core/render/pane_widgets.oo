@@ -154,6 +154,8 @@ pub fn resolve_asset_path(fr: &FsReadCap, env: &EnvCap, src: String) -> String {
         let name: String = str_slice(src, 32, chars_len(src));
         let home: String = match env_get(env, "HOME") { Ok(h) => h, Err(_) => "" };
         if home != "" {
+            let p0: String = home + "/.local/share/ooda-theme/assets/" + name;
+            if path_exists(fr, p0) { return p0; }
             let p1: String = home + "/Projects/openOODA-system/ooda-theme/wallpapers/tokyo-night/" + name;
             if path_exists(fr, p1) { return p1; }
             let p2: String = home + "/.openooda/share/ooda-theme/assets/" + name;

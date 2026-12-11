@@ -5,11 +5,11 @@ Universal low-token AI-morphed native viewport hosting pinnable `.oot` frame def
 ## Scope & Boundary
 - **OWNS**: `.oot` frame runtime (`run`, `render`, `morph`, `pin`, `unpin`, `pins`) and built-in frame slugs.
 - **DELEGATES**: `ooda-standard` (filesystem, process, FFI, theme).
-- **BOUNDARY**: `standalone-binary` (the native host binary that pins and runs `.oot` frames).
+- **BOUNDARY**: `standalone-app` (zero `openOODA` required; XDG/`%APPDATA%` state; decoupled binary)
 
 ## Quickstart
 ```sh
-ooda install ooda-frame  # or: ooda-package install ooda-frame
+./ooda-frame --help  # or download from install@hub; optional: ooda install ooda-frame
 ooda-frame pins
 ooda-frame run frames/calculator.oot
 ooda frame --help  # or: ooda-frame --help
