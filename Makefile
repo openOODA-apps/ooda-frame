@@ -18,7 +18,7 @@ dist/ooda-frame-native: core/native/main.oo core/native/proto.oo core/native/tex
 build: dist/ooda-frame-native
 	@mkdir -p bin dist .ooda-cache/ooda-tmp
 	OO_LIST_AMBIENT_QUOTA=$(OO_LIST_AMBIENT_QUOTA) OODACODEX=$(OODACODEX) OODA_NO_JAIL=1 $(OODA_COMPILER) build --target x86_64-openooda cli/main.oo -o dist/ooda-frame-openooda-x86_64
-	OO_LIST_AMBIENT_QUOTA=$(OO_LIST_AMBIENT_QUOTA) OODACODEX=$(OODACODEX) OODA_NO_JAIL=1 $(OODA_COMPILER) build --backend llvm cli/main.oo -o $(BIN)
+	OO_LIST_AMBIENT_QUOTA=$(OO_LIST_AMBIENT_QUOTA) OODACODEX=$(OODACODEX) OODA_NO_JAIL=1 $(OODA_COMPILER) build cli/main.oo -o $(BIN)
 	@chmod +x $(BIN) && cp -f $(BIN) bin/ooda-frame && cp -f $(BIN) dist/ooda-frame-linux-x86_64
 
 check:

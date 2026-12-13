@@ -25,9 +25,9 @@ fn fr_fl_img_name(idx: Int) -> String {
 }
 
 fn fr_fl_dev_name(idx: Int) -> String {
-    if idx == 0 { return "/dev/sda (USB)"; }
-    if idx == 1 { return "/dev/mmcblk0 (SD)"; }
-    return "/dev/nvme0n1 (NVMe)";
+    if idx == 0 { return "USB 0 (Removable)"; }
+    if idx == 1 { return "SD Card (mmc0)"; }
+    return "NVMe 0 (n1)";
 }
 
 fn fr_fl_dev_sz(idx: Int) -> String {
