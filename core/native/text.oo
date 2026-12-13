@@ -1,6 +1,6 @@
 // # ooda-frame Native Clipped Text & Integer/Hex Helpers
 //
-// Logline: Draws 5x7 ui_n_glyph_bits text, 2x digits, integers, and hex values with packed clip rects.
+// Logline: Draws 5x7 font5x7_glyph_bits text, 2x digits, integers, and hex values with packed clip rects.
 // Setup: Pure --target x86_64-openooda --forbid-recursion; uses ooda-standard/core/app/ui/native/font.oo.
 // Beats:
 //   1. Clipped 5x7 glyph blitter and ellipsis-truncating string renderer over UiNSurf.
@@ -14,7 +14,7 @@ pub fn fr_glyph_clip(s: UiNSurf, cpos: Int, csz: Int, x: Int, y: Int, ch: Int, r
     let cy0: Int = cpos & 4294967295;
     let cx1: Int = cx0 + (csz >> 32);
     let cy1: Int = cy0 + (csz & 4294967295);
-    let g: Int = ui_n_glyph_bits(ch);
+    let g: Int = font5x7_glyph_bits(ch);
     let pk: Int = ui_n_pack(s.fmt, rgb);
     let mut c: Int = 0;
     while c < 5 {
@@ -105,7 +105,7 @@ pub fn fr_glyph_2x(s: UiNSurf, cpos: Int, csz: Int, x: Int, y: Int, ch: Int, rgb
     let cy0: Int = cpos & 4294967295;
     let cx1: Int = cx0 + (csz >> 32);
     let cy1: Int = cy0 + (csz & 4294967295);
-    let g: Int = ui_n_glyph_bits(ch);
+    let g: Int = font5x7_glyph_bits(ch);
     let mut c: Int = 0;
     while c < 5 {
         let mut r: Int = 0;

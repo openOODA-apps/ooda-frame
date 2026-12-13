@@ -24,6 +24,12 @@ fn ctrl_max_tok_len(toks: &List[String]) -> Int {
     return mx;
 }
 
+pub fn pw_density_row_h(density: String) -> Int {
+    if density == "compact" { return 24; }
+    if density == "touch" { return 44; }
+    return 32;
+}
+
 pub fn paint_controls_pane(c: &mut FrameCanvas, pal: FramePalette, r: UiRect, p: FramePane) {
     let toks: List[String] = str_split(p.source, " ");
     let n: Int = list_len(&toks);

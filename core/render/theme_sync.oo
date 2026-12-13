@@ -26,12 +26,6 @@ fn fp_rgb(rgba: Int) -> Int {
 }
 
 pub fn frame_palette_from_theme(name: String) -> FramePalette {
-    if name == "tokyo-night" {
-        return FramePalette {
-            name: "tokyo-night", bg: 1710618, surface: 2368566, border: 3881818,
-            fg: 12635639, accent: 8037111, muted: 10398314, ok: 10398314, err: 16217742
-        };
-    }
     let tp: ThemePalette = theme_resolve(name);
     let bg: Int = fp_rgb(tp.bg_rgba);
     let surf: Int = fp_rgb(tp.surface_rgba);
