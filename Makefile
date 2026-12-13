@@ -7,7 +7,7 @@ OO_LIST_AMBIENT_QUOTA ?= 8589934592
 export OODA_COMPILER OODA_RUNTIME_ROOT OODA_STANDARD_ROOT OODA_VERIFY OO_LIST_AMBIENT_QUOTA
 BIN := dist/ooda-frame
 
-.PHONY: all build test det verify check shape clean
+.PHONY: all build build-openooda build-linux build-windows test det verify check shape clean
 
 all: verify
 
@@ -15,11 +15,20 @@ dist/ooda-frame-native: core/native/main.oo core/native/proto.oo core/native/tex
 	@mkdir -p dist .ooda-cache/ooda-tmp
 	OO_LIST_AMBIENT_QUOTA=$(OO_LIST_AMBIENT_QUOTA) OODACODEX=$(OODACODEX) OODA_NO_JAIL=1 $(OODA_COMPILER) build --target x86_64-openooda --forbid-recursion core/native/main.oo -o $@
 
-build: dist/ooda-frame-native
-	@mkdir -p bin dist .ooda-cache/ooda-tmp
+build-openooda: dist/ooda-frame-native
+	@mkdir -p dist .ooda-cache/ooda-tmp
 	OO_LIST_AMBIENT_QUOTA=$(OO_LIST_AMBIENT_QUOTA) OODACODEX=$(OODACODEX) OODA_NO_JAIL=1 $(OODA_COMPILER) build --target x86_64-openooda cli/main.oo -o dist/ooda-frame-openooda-x86_64
+
+build-linux:
+	@mkdir -p bin dist .ooda-cache/ooda-tmp
 	OO_LIST_AMBIENT_QUOTA=$(OO_LIST_AMBIENT_QUOTA) OODACODEX=$(OODACODEX) OODA_NO_JAIL=1 $(OODA_COMPILER) build cli/main.oo -o $(BIN)
 	@chmod +x $(BIN) && cp -f $(BIN) bin/ooda-frame && cp -f $(BIN) dist/ooda-frame-linux-x86_64
+
+build-windows:
+	@mkdir -p dist .ooda-cache/ooda-tmp
+	OO_LIST_AMBIENT_QUOTA=$(OO_LIST_AMBIENT_QUOTA) OODACODEX=$(OODACODEX) OODA_NO_JAIL=1 $(OODA_COMPILER) build --target x86_64-w64-mingw32 cli/main.oo -o dist/ooda-frame-windows-x86_64.exe
+
+build: build-openooda build-linux
 
 check:
 	@OODACODEX=$(OODACODEX) OODA_NO_JAIL=1 $(OODA_COMPILER) check --target x86_64-openooda --forbid-recursion core/native/main.oo
