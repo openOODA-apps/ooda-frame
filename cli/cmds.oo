@@ -40,7 +40,7 @@ fn parse_size_arg(s: String) -> List[Int] {
 pub fn cmd_render(fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap, env: &EnvCap, args: List[String]) -> Int {
     let n: Int = list_len(args);
     if (n != 4 && n != 6) || list_get(args, 2) != "-o" {
-        println("usage: ooda-frame render <file.oot> -o <out.ppm> [--size WxH]");
+        eprintln("usage: ooda-frame render <file.oot> -o <out.ppm> [--size WxH]");
         return 2;
     }
     let mut rw: Int = 640;
@@ -55,12 +55,12 @@ pub fn cmd_render(fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap, env: &EnvC
     }
     let dr: Result[FrameDoc, String] = load_valid_doc(fr, list_get(args, 1));
     if dr.is_err() {
-        println("ooda-frame render: " + match dr { Ok(_) => "", Err(e) => e });
+        eprintln("ooda-frame render: " + match dr { Ok(_) => "", Err(e) => e });
         return 2;
     }
     let out_p: String = list_get(args, 3);
     if !frame_path_safe(out_p) {
-        println("ooda-frame render: rejected output path");
+        eprintln("ooda-frame render: rejected output path");
         return 2;
     }
     let doc0: FrameDoc = match dr { Ok(d) => d, Err(_) => frame_doc_default() };
@@ -69,7 +69,7 @@ pub fn cmd_render(fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap, env: &EnvC
     let dims: Int = frame_doc_dims(st.doc, (rw << 16) | rh, cli_set);
     let pr: Result[Bool, String] = frame_paint_to_ppm(fr, fw, env, st.doc, out_p, (dims >> 16) & 65535, dims & 65535);
     if pr.is_err() {
-        println("ooda-frame render: " + match pr { Ok(_) => "", Err(e) => e });
+        eprintln("ooda-frame render: " + match pr { Ok(_) => "", Err(e) => e });
         return 1;
     }
     println("rendered " + out_p);
@@ -98,13 +98,13 @@ pub fn cmd_run(fs: &FsCap, fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap,
             cli_set = true;
             i = i + 2;
         } else {
-            println("usage: ooda-frame run [file.oot] [--size WxH] [--tui]");
+            eprintln("usage: ooda-frame run [file.oot] [--size WxH] [--tui]");
             return 2;
         }
     }
     let dr: Result[FrameDoc, String] = load_valid_doc(fr, fpath);
     if dr.is_err() {
-        println("ooda-frame run: " + match dr { Ok(_) => "", Err(e) => e });
+        eprintln("ooda-frame run: " + match dr { Ok(_) => "", Err(e) => e });
         return 2;
     }
     let doc: FrameDoc = match dr { Ok(d) => d, Err(_) => frame_doc_default() };

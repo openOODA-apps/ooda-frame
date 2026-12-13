@@ -15,6 +15,12 @@ import "ooda-standard/core/app/ui/native/anim.oo";
 import "core/native/proto.oo";
 import "core/native/text.oo";
 
+pub fn fr_density_hit_h(density: Int) -> Int {
+    if density == 0 { return 24; }
+    if density == 2 { return 44; }
+    return 32;
+}
+
 pub fn fr_draw_border_1px(s: UiNSurf, x: Int, y: Int, rw: Int, rh: Int, rgb: Int) {
     if rw <= 0 || rh <= 0 { return; }
     ui_n_fill_rect(s, x, y, rw, 1, rgb);

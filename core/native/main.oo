@@ -87,11 +87,11 @@ fn fr_cli_guard(args: List[String]) -> Int {
     if list_len(args) == 0 { return 0 - 1; }
     let a0: String = list_get(args, 0);
     if a0 == "--version" || a0 == "-V" {
-        println("ooda-frame v0.9.1");
+        println("ooda-frame v0.10.0");
         return 0;
     }
     if a0 == "--help" || a0 == "-h" || a0 == "help" {
-        println("ooda-frame v0.9.1 — pure-native CW_* VMO viewport client");
+        println("ooda-frame v0.10.0 — pure-native CW_* VMO viewport client");
         println("usage: ooda-frame-native [--version|--help]");
         return 0;
     }

@@ -45,10 +45,11 @@ pub fn paint_controls_pane(c: &mut FrameCanvas, pal: FramePalette, r: UiRect, p:
     if n < cols { cols = n; }
     let bw: Int = (r.w - 24 - (cols - 1) * 6) / cols;
     let rows: Int = (n + cols - 1) / cols;
-    let compact_y: Bool = rows > 4 || r.h < 36 + rows * 30;
+    let target_bh: Int = pw_density_row_h(p.props);
+    let compact_y: Bool = rows > 4 || r.h < 36 + rows * (target_bh + 6);
     let gy: Int = if compact_y { 4 } else { 6 };
-    let mut bh: Int = if compact_y { (r.h - 36 - (rows - 1) * gy) / rows } else { 24 };
-    if bh > 24 { bh = 24; }
+    let mut bh: Int = if compact_y { (r.h - 36 - (rows - 1) * gy) / rows } else { target_bh };
+    if bh > target_bh { bh = target_bh; }
     if bh < 14 { bh = 14; }
     let mut i: Int = 0;
     while i < n && i < 24 {
@@ -162,7 +163,7 @@ pub fn resolve_asset_path(fr: &FsReadCap, env: &EnvCap, src: String) -> String {
         if home != "" {
             let p0: String = home + "/.local/share/ooda-theme/assets/" + name;
             if path_exists(fr, p0) { return p0; }
-            let p1: String = home + "/Projects/openOODA-system/ooda-theme/wallpapers/tokyo-night/" + name;
+            let p1: String = home + "/Projects/openOODA-system/ooda-theme/wallpapers/" + name;
             if path_exists(fr, p1) { return p1; }
             let p2: String = home + "/.openooda/share/ooda-theme/assets/" + name;
             if path_exists(fr, p2) { return p2; }
