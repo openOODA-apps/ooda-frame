@@ -52,3 +52,4 @@ pub const ST_WIN_MODE: Int = 960;
 pub const ST_WIN_FLOAT: Int = 968;
 pub const ST_HOVER_Q16: Int = 976;
 pub const ST_TRANS_Q16: Int = 984;
+pub const ST_STYLE_CHK: Int = 992;

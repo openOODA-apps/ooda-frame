@@ -87,8 +87,12 @@ pub fn fr_header_draw(s: UiNSurf, st: Int, w: Int, title: String, badge: String)
     let t_w: Int = if w > 180 { w - 180 } else { w - 16 };
     fr_text_clip(s, 0, (t_w << 32) | 24, 10, 8, title, fg);
     if badge != "" && w > 240 {
-        ui_n_rrect_fill(s, w - 172, 4, 64, 16, 2, card);
-        ui_n_rrect_border(s, w - 172, 4, 64, 16, 2, brd);
+        let spk: Int = ooda_sys_rd64(s.cw, CW_STYLE_PACK);
+        let pk: Int = if spk != 0 { spk } else { ooda_sys_rd64(s.cw, AP_SNAP_STYLE) };
+        let corners: Int = ui_n_style_axis(pk, UI_AXIS_CORNERS);
+        let rad: Int = if corners == 0 { 0 } else if corners == 2 { 6 } else { 2 };
+        ui_n_rrect_fill(s, w - 172, 4, 64, 16, rad, card);
+        ui_n_rrect_border(s, w - 172, 4, 64, 16, rad, brd);
         fr_text_clip(s, ((w - 170) << 32) | 4, (60 << 32) | 16, w - 168, 8, badge, acc);
     }
     let hbi: Int = fr_header_hit(w, mx, my);

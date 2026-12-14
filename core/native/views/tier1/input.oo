@@ -34,7 +34,10 @@ fn fr_apply_theme(st: Int, cw: Int, idx: Int) {
         let _ws: Int = ooda_sys_wr64(cw, AP_REQ_BUF + 8 + i * 8, ooda_sys_rd64(pk, 32 + i * 8));
         i = i + 1;
     }
-    let mut j: Int = 0;
+    let style_pk: Int = ooda_sys_rd64(cw, CW_STYLE_PACK);
+    let snap_pk: Int = ooda_sys_rd64(cw, AP_SNAP_STYLE);
+    let _wp0: Int = ooda_sys_wr64(cw, AP_REQ_BUF + 40, if style_pk != 0 { style_pk } else { snap_pk });
+    let mut j: Int = 1;
     while j < 8 {
         let _wp: Int = ooda_sys_wr64(cw, AP_REQ_BUF + 40 + j * 8, 0);
         j = j + 1;

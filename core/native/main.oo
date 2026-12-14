@@ -22,6 +22,19 @@ import "core/native/views/tier2/clock.oo";
 import "core/native/views/tier3/input.oo";
 import "core/native/views/tier3/camera.oo";
 
+fn fr_sync_style(st: Int, cw: Int) -> Int {
+    let snap_pk: Int = ooda_sys_rd64(cw, AP_SNAP_STYLE);
+    if snap_pk != 0 && snap_pk != ooda_sys_rd64(cw, CW_STYLE_PACK) {
+        let _sp: Int = ooda_sys_wr64(cw, CW_STYLE_PACK, snap_pk);
+    }
+    let cur_pk: Int = ooda_sys_rd64(cw, CW_STYLE_PACK);
+    if cur_pk != ooda_sys_rd64(st, ST_STYLE_CHK) {
+        let _sc: Int = ooda_sys_wr64(st, ST_STYLE_CHK, cur_pk);
+        return 1;
+    }
+    return 0;
+}
+
 fn fr_loop_step(st: Int, cw: Int, kseq: &mut Int, cseq: &mut Int) -> Int {
     let mut dirty: Int = 0;
     let kn: Int = ooda_sys_rd64(cw, CW_KEY_SEQ);
@@ -45,6 +58,7 @@ fn fr_loop_step(st: Int, cw: Int, kseq: &mut Int, cseq: &mut Int) -> Int {
         let _pw: Int = ooda_sys_wr64(st, ST_PAL_CHK, pal);
         dirty = 1;
     }
+    dirty = dirty | fr_sync_style(st, cw);
     let cw_w: Int = ooda_sys_rd64(cw, CW_W);
     let cw_h: Int = ooda_sys_rd64(cw, CW_H);
     let hx: Int = ooda_sys_rd64(cw, CW_HVR_X);
@@ -87,11 +101,11 @@ fn fr_cli_guard(args: List[String]) -> Int {
     if list_len(args) == 0 { return 0 - 1; }
     let a0: String = list_get(args, 0);
     if a0 == "--version" || a0 == "-V" {
-        println("ooda-frame v0.10.1");
+        println("ooda-frame v0.10.2");
         return 0;
     }
     if a0 == "--help" || a0 == "-h" || a0 == "help" {
-        println("ooda-frame v0.10.1 — pure-native CW_* VMO viewport client");
+        println("ooda-frame v0.10.2 — pure-native CW_* VMO viewport client");
         println("usage: ooda-frame-native [--version|--help]");
         return 0;
     }
