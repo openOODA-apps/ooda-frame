@@ -10,7 +10,7 @@ import "core/schema/validate.oo";
 import "core/patch/delta.oo";
 import "core/morph/ai_morph.oo";
 import "core/calc/eval.oo";
-import "core/render/font5x7.oo";
+import "ooda-standard/core/app/ui/font/fallback.oo";
 import "core/render/canvas.oo";
 import "core/render/qoi_dec.oo";
 import "core/render/frame_paint.oo";

@@ -11,6 +11,8 @@ import "ooda-standard/core/app/ui/widget/app_shell.oo";
 
 pub type FramePalette = struct {
     name: String,
+    chrome_mode: String,
+    icon_mode: String,
     bg: Int,
     surface: Int,
     border: Int,
@@ -31,16 +33,22 @@ pub fn frame_palette_from_theme(name: String) -> FramePalette {
     let surf: Int = fp_rgb(tp.surface_rgba);
     let brd: Int = if name == "ooda-light" { 13489382 } else { 3294038 };
     return FramePalette {
-        name: tp.name, bg: bg, surface: surf, border: brd,
+        name: tp.name, chrome_mode: "solid", icon_mode: "line",
+        bg: bg, surface: surf, border: brd,
         fg: fp_rgb(tp.fg_rgba), accent: fp_rgb(tp.accent_rgba),
         muted: 10398314, ok: fp_rgb(tp.ok_rgba), err: fp_rgb(tp.err_rgba)
     };
 }
 
 pub fn frame_palette_resolve(fr: &FsReadCap, env: &EnvCap, req_theme: String) -> FramePalette {
-    if req_theme != "" && req_theme != "system" && req_theme != "auto" {
-        return frame_palette_from_theme(req_theme);
-    }
     let prefs: UiAppPrefs = ui_app_prefs_load(fr, env);
-    return frame_palette_from_theme(prefs.theme);
+    let tname: String = if req_theme != "" && req_theme != "system" && req_theme != "auto" {
+        req_theme
+    } else {
+        prefs.theme
+    };
+    let mut pal: FramePalette = frame_palette_from_theme(tname);
+    pal.chrome_mode = prefs.chrome_mode;
+    pal.icon_mode = prefs.icon_mode;
+    return pal;
 }

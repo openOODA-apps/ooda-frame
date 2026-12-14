@@ -7,7 +7,7 @@
 //   2. Draw filled/stroked rectangles and crisp scaled 5x7 bitmap text.
 //   3. Export P6 binary PPM image files via FsWriteCap.
 
-import "core/render/font5x7.oo";
+import "ooda-standard/core/app/ui/font/fallback.oo";
 
 pub type FrameCanvas = struct {
     w: Int,
@@ -79,20 +79,20 @@ pub fn fc_draw_text(c: &mut FrameCanvas, x: Int, y: Int, txt: String, col: Int, 
     let mut ci: Int = 0;
     while ci < n {
         let ch: Int = byte_at(txt, ci);
-        let rows: List[Int] = f57_rows(ch);
+        let g: Int = font5x7_glyph_bits(ch);
         let gx: Int = x + ci * (6 * sc);
         if gx >= c.cx + c.cw { return; }
-        let mut r: Int = 0;
-        while r < 7 {
-            let mask: Int = list_get(rows, r);
-            let mut col_i: Int = 0;
-            while col_i < 5 {
-                if f57_bit(mask, col_i) {
+        let mut col_i: Int = 0;
+        while col_i < 5 {
+            let cmask: Int = (g >> (col_i * 8)) & 127;
+            let mut r: Int = 0;
+            while r < 7 {
+                if ((cmask >> r) & 1) != 0 {
                     fc_fill_rect(c, gx + col_i * sc, y + r * sc, sc, sc, col);
                 }
-                col_i = col_i + 1;
+                r = r + 1;
             }
-            r = r + 1;
+            col_i = col_i + 1;
         }
         ci = ci + 1;
     }

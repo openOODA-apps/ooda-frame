@@ -7,8 +7,20 @@
 //   2. Query local OpenAI-compatible/ooda-inference HTTP endpoint if OODA_FRAME_AI_URL is set.
 //   3. Apply and validate the resulting delta patch atomically with rollback on error.
 
+import "ooda-standard/core/format/json/escape.oo";
 import "core/schema/frame_doc.oo";
 import "core/patch/delta.oo";
+
+pub fn morph_gbnf_grammar() -> String {
+    return "root ::= line+\n" +
+        "line ::= (\"~title \" text | \"~theme \" tok | \"~layout \" layout | " +
+        "\"+pane \" pid \"|\" kind \"|\" text \"|\" text | \"~pane \" pid \"|\" text | \"-pane \" pid) \"\\n\"\n" +
+        "layout ::= \"single\" | \"split_h\" | \"split_v\" | \"grid\"\n" +
+        "kind ::= \"terminal\" | \"table\" | \"chart\" | \"image\" | \"gpu\" | \"audio\" | \"controls\" | \"calc\" | \"2d\" | \"3d\"\n" +
+        "pid ::= [a-zA-Z0-9_-]+\n" +
+        "tok ::= [a-zA-Z0-9_-]+\n" +
+        "text ::= [^\\n]+\n";
+}
 
 pub fn morph_build_prompt(doc: FrameDoc, intent: String) -> String {
     return "Morph this .oot Frame using ONLY ~title/~theme/~layout/+pane/~pane/-pane ops.\n" +
@@ -98,20 +110,6 @@ pub fn morph_synthesize_local(doc: FrameDoc, intent: String) -> String {
     return patch;
 }
 
-fn morph_json_esc(s: String) -> String {
-    let mut out: String = "";
-    let mut i: Int = 0;
-    let n: Int = bytes_len(s);
-    while i < n {
-        let b: Int = byte_at(s, i);
-        if b == 10 { out = out + "\\n"; }
-        else if b == 34 { out = out + "'"; }
-        else if b != 13 { out = out + byte_slice(s, i, i + 1); }
-        i = i + 1;
-    }
-    return out;
-}
-
 pub fn frame_morph_apply(
     proc: &ProcessCap, env: &EnvCap, doc: FrameDoc, intent: String
 ) -> Result[FrameDoc, String] {
@@ -125,8 +123,9 @@ pub fn frame_morph_apply(
         let curl_bin: String = match env_get(env, "OODA_CURL") { Ok(s) => str_trim(s), Err(_) => "" };
         if curl_bin != "" {
             let prompt: String = morph_build_prompt(doc, intent);
-            let body: String = "{\"model\":\"local\",\"max_tokens\":160,\"prompt\":\"" +
-                morph_json_esc(prompt) + "\"}";
+            let body: String = "{\"model\":\"local\",\"max_tokens\":160,\"grammar\":\"" +
+                json_escape_rfc8259(morph_gbnf_grammar()) + "\",\"prompt\":\"" +
+                json_escape_rfc8259(prompt) + "\"}";
             let r: Result[String, String] = sys_exec(proc, curl_bin, "-fsS", "--max-time", "8",
                 "-H", "Content-Type: application/json", "-d", body, ai_url);
             if r.is_ok() {
