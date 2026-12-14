@@ -150,6 +150,7 @@ pub fn frame_run_tui(fr: &FsReadCap, env: &EnvCap, doc: FrameDoc, cols: Int) -> 
         tui_paint_pane(fr, pal, list_get(doc.panes, i), w, nc);
         i = i + 1;
     }
-    println(f + "[Ctrl+M] Morph  [Ctrl+P] Pin  [Tab] Focus  [Esc] Close  |  theme: " + pal.name + r);
+    println(f + "[Ctrl+M] Morph  [Ctrl+P] Pin  [Tab] Focus  [Esc] Close  |  theme: " + pal.name +
+        "  chrome: " + pal.chrome_mode + "  icons: " + pal.icon_mode + r);
     return 0;
 }

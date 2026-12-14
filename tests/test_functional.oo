@@ -1,7 +1,7 @@
 // # ooda-frame Functional Verification Suite
 //
 // Logline: Tests .oot parsing, delta-patch + rollback, calc eval, QOI decode + PPM render, morph, and pin store.
-// Setup: Uses FsReadCap, FsWriteCap, ProcessCap, EnvCap in /tmp/ooda-frame-func-test sandbox.
+// Setup: Uses FsReadCap, FsWriteCap, ProcessCap, EnvCap in .ooda-cache/ooda-frame-func-test sandbox.
 // Beats:
 //   1. Parse/validate/serialize FrameDoc and apply transactional delta patches.
 //   2. Evaluate arithmetic + hex expressions and render calculator.oot + QOI image to PPM.
@@ -116,7 +116,7 @@ fn test_day1_pins(fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap, env: &EnvC
 
 pub fn main(fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap, env: &EnvCap, _args: List[String]) -> Result[Int, String] {
     let mut n: Int = 0;
-    let sbox: String = "/tmp/ooda-frame-func-test";
+    let sbox: String = ".ooda-cache/ooda-frame-func-test";
     let _mk: Result[Void, String] = fs_mkdir_p(fw, sbox + "/frames");
     let c_val: Result[Int, String] = frame_calc_eval("0x800 + (1920 * 1080) / 16");
     n = n + ok(c_val.is_ok() && (match c_val { Ok(v) => v, Err(_) => 0 }) == 131648 &&
