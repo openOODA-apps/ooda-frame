@@ -135,7 +135,12 @@ fn tui_paint_pane(fr: &FsReadCap, pal: FramePalette, p: FramePane, w: Int, nc: B
 pub fn frame_run_tui(fr: &FsReadCap, env: &EnvCap, doc: FrameDoc, cols: Int) -> Int {
     let nc_r: Result[String, String] = env_get(env, "NO_COLOR");
     let nc: Bool = nc_r.is_ok() && str_trim(match nc_r { Ok(s) => s, Err(_) => "" }) != "";
-    let pal: FramePalette = frame_palette_resolve(fr, env, doc.theme);
+    let pr: Result[FramePalette, String] = frame_palette_resolve_checked(fr, env, doc.theme);
+    if pr.is_err() {
+        eprintln("ooda-frame tui: " + match pr { Ok(_) => "", Err(e) => e });
+        return 2;
+    }
+    let pal: FramePalette = match pr { Ok(p) => p, Err(_) => frame_palette_resolve(fr, env, "system") };
     let w: Int = if cols < 48 { 48 } else if cols > 100 { 100 } else { cols };
     let b: String = tui_sgr(nc, pal.border);
     let f: String = tui_sgr(nc, pal.fg);

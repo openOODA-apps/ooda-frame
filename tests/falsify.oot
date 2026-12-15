@@ -7,9 +7,12 @@
 # 2. Unknown subcommands, bad about flags, division by zero, and traversal paths are refused (exit 2)
 #
 help_ok|--help|0|ooda-frame|unknown
-version_ok|--version|0|ooda-frame v0.10.2|0.2.0
-about_json|about --json|0|"version":"0.10.2"|0.2.0
+version_ok|--version|0|ooda-frame v0.10.3|0.2.0
+about_json|about --json|0|"version":"0.10.3"|0.2.0
 about_card|about --card|0|OOCARD1|error
+about_card_oocard1|about --card OOCARD1|0|OOCARD1|error
+about_card_eq|about --card=OOCARD1|0|OOCARD1|error
+about_card_bad|about --card=BAD|2||OOCARD1
 about_bad|about --bogus|2||OOCARD1
 eval_ok|eval 2048*16+512|0|33280|error
 eval_div0|eval 10/0|2|ooda-frame eval:|33280

@@ -8,6 +8,7 @@
 //   3. Reject path traversal (..) in pane sources, titles, and theme slugs.
 
 import "core/schema/frame_doc.oo";
+import "ooda-standard/core/app/ui/theme.oo";
 
 pub fn frame_kind_ok(kind: String) -> Bool {
     return kind == "terminal" || kind == "table" || kind == "chart" || kind == "image" ||
@@ -45,6 +46,14 @@ pub fn frame_cap_ok(caps: String) -> Bool {
     return true;
 }
 
+pub fn frame_theme_ok(theme: String) -> Bool {
+    let t: String = str_trim(theme);
+    if t == "" || !frame_path_safe(t) { return false; }
+    if t == "system" || t == "auto" { return true; }
+    if !theme_known(t) { return false; }
+    return theme_verify(theme_resolve(t));
+}
+
 pub fn frame_path_safe(s: String) -> Bool {
     if str_contains(s, "..") || str_contains(s, "\r") || str_contains(s, "\n") {
         return false;
@@ -56,8 +65,8 @@ pub fn frame_validate(doc: FrameDoc) -> Result[Bool, String] {
     if str_trim(doc.title) == "" || !frame_path_safe(doc.title) {
         return Err("invalid frame title");
     }
-    if str_trim(doc.theme) == "" || !frame_path_safe(doc.theme) {
-        return Err("invalid frame theme");
+    if !frame_theme_ok(doc.theme) {
+        return Err("unknown or unverified frame theme: " + doc.theme);
     }
     if !frame_layout_ok(doc.layout) {
         return Err("unsupported layout: " + doc.layout);

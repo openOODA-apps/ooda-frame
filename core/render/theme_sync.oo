@@ -40,15 +40,38 @@ pub fn frame_palette_from_theme(name: String) -> FramePalette {
     };
 }
 
-pub fn frame_palette_resolve(fr: &FsReadCap, env: &EnvCap, req_theme: String) -> FramePalette {
+pub fn frame_palette_resolve_checked(fr: &FsReadCap, env: &EnvCap, req_theme: String) -> Result[FramePalette, String] {
+    let req: String = str_trim(req_theme);
+    if req != "" && req != "system" && req != "auto" {
+        if !theme_known(req) || !theme_verify(theme_resolve(req)) {
+            return Err("unknown or unverified frame theme: " + req);
+        }
+    } else {
+        let et: String = to_lowercase(str_trim(env_get_or(env, "OODA_THEME", "")));
+        if et != "" && et != "auto" && et != "system" {
+            if !theme_known(et) || !theme_verify(theme_resolve(et)) {
+                return Err("unknown or unverified OODA_THEME: " + et);
+            }
+        }
+    }
     let prefs: UiAppPrefs = ui_app_prefs_load(fr, env);
-    let tname: String = if req_theme != "" && req_theme != "system" && req_theme != "auto" {
-        req_theme
+    let tname: String = if req != "" && req != "system" && req != "auto" {
+        req
     } else {
         prefs.theme
     };
+    if !theme_known(tname) || !theme_verify(theme_resolve(tname)) {
+        return Err("unknown or unverified theme: " + tname);
+    }
     let mut pal: FramePalette = frame_palette_from_theme(tname);
     pal.chrome_mode = prefs.chrome_mode;
     pal.icon_mode = prefs.icon_mode;
-    return pal;
+    return Ok(pal);
+}
+
+pub fn frame_palette_resolve(fr: &FsReadCap, env: &EnvCap, req_theme: String) -> FramePalette {
+    return match frame_palette_resolve_checked(fr, env, req_theme) {
+        Ok(p) => p,
+        Err(_) => frame_palette_from_theme(ui_app_prefs_load(fr, env).theme)
+    };
 }

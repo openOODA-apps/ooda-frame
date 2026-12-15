@@ -136,6 +136,8 @@ pub fn frame_paint_doc(fr: &FsReadCap, env: &EnvCap, doc: FrameDoc, w: Int, h: I
 
 pub fn frame_paint_to_ppm(fr: &FsReadCap, fw: &FsWriteCap, env: &EnvCap,
     doc: FrameDoc, out_path: String, w: Int, h: Int) -> Result[Bool, String] {
+    let pr: Result[FramePalette, String] = frame_palette_resolve_checked(fr, env, doc.theme);
+    if pr.is_err() { return Err(match pr { Ok(_) => "", Err(e) => e }); }
     let c: FrameCanvas = frame_paint_doc(fr, env, doc, w, h);
     return fc_write_ppm(fw, c, out_path);
 }

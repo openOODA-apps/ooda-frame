@@ -59,7 +59,10 @@ pub fn main(fr: &FsReadCap, proc: &ProcessCap, env: &EnvCap, _args: List[String]
     let bs: FrameDoc = match frame_parse(s_sz_bad) { Ok(d) => d, Err(_) => frame_doc_default() };
     n = n + ok(frame_validate(bw).is_err() && frame_validate(bs).is_err(),
         "unsupported window mode and out-of-range size refused");
-    println("PASS: " + n.to_string() + "/10 assertions");
-    if n == 10 { return Ok(0); }
+    let s_thm_bad: String = "title=T\ntheme=bogus-nonexistent-theme\nlayout=single\ncaps=FsRead\npane=a|terminal|ok|\n";
+    let bt: FrameDoc = match frame_parse(s_thm_bad) { Ok(d) => d, Err(_) => frame_doc_default() };
+    n = n + ok(frame_validate(bt).is_err(), "unknown or unverified frame theme refused");
+    println("PASS: " + n.to_string() + "/11 assertions");
+    if n == 11 { return Ok(0); }
     return Err("refusal suite failed");
 }

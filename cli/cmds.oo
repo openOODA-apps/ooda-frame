@@ -47,7 +47,10 @@ pub fn cmd_render(fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap, env: &EnvC
     let mut rh: Int = 400;
     let mut cli_set: Bool = false;
     if n == 6 {
-        if list_get(args, 4) != "--size" { return 2; }
+        if list_get(args, 4) != "--size" {
+            eprintln("usage: ooda-frame render <file.oot> -o <out.ppm> [--size WxH]");
+            return 2;
+        }
         let sz: List[Int] = parse_size_arg(list_get(args, 5));
         rw = list_get(sz, 0);
         rh = list_get(sz, 1);
@@ -67,6 +70,11 @@ pub fn cmd_render(fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap, env: &EnvC
     let mut st: FrameRunState = frame_run_state_new(doc0);
     frame_state_tick(&mut st, proc, fr, env, 0);
     let dims: Int = frame_doc_dims(st.doc, (rw << 16) | rh, cli_set);
+    let tr: Result[FramePalette, String] = frame_palette_resolve_checked(fr, env, st.doc.theme);
+    if tr.is_err() {
+        eprintln("ooda-frame render: " + match tr { Ok(_) => "", Err(e) => e });
+        return 2;
+    }
     let pr: Result[Bool, String] = frame_paint_to_ppm(fr, fw, env, st.doc, out_p, (dims >> 16) & 65535, dims & 65535);
     if pr.is_err() {
         eprintln("ooda-frame render: " + match pr { Ok(_) => "", Err(e) => e });
@@ -108,6 +116,11 @@ pub fn cmd_run(fs: &FsCap, fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap,
         return 2;
     }
     let doc: FrameDoc = match dr { Ok(d) => d, Err(_) => frame_doc_default() };
+    let tr: Result[FramePalette, String] = frame_palette_resolve_checked(fr, env, doc.theme);
+    if tr.is_err() {
+        eprintln("ooda-frame run: " + match tr { Ok(_) => "", Err(e) => e });
+        return 2;
+    }
     let wl: String = match env_get(env, "WAYLAND_DISPLAY") { Ok(s) => str_trim(s), Err(_) => "" };
     if force_tui || wl == "" { return frame_run_tui(fr, env, doc, 76); }
     return frame_run_wayland(fs, fr, fw, proc, env, ffi, doc, frame_doc_dims(doc, (rw << 16) | rh, cli_set));
