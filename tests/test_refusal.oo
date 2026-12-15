@@ -48,7 +48,7 @@ pub fn main(fr: &FsReadCap, proc: &ProcessCap, env: &EnvCap, _args: List[String]
     let bad_src: String = frame_eval_source(proc, "cmd:rm -rf /");
     n = n + ok(str_starts_with(bad_src, "refused:"), "non-allowlisted cmd: probe refused");
     n = n + ok(frame_calc_eval("10 / 0").is_err() && frame_calc_eval("2 + * 3").is_err(), "div-by-zero & bad expr refused");
-    n = n + ok(!pin_slug_ok("../evil") && !pin_slug_ok("bad slug"), "unsafe pin slugs refused");
+    n = n + ok(!pin_slug_ok("../evil") && !pin_slug_ok("bad slug"), "invalid pin slugs refused");
     let s_med_bad: String = "title=M\ntheme=system\nlayout=split_h\ncaps=FsRead,Sys\npane=stage|media|../../secret.qoi|\n";
     let bad_med: Result[FrameDoc, String] = frame_parse(s_med_bad);
     n = n + ok(bad_med.is_ok() && frame_validate(match bad_med { Ok(d) => d, Err(_) => frame_doc_default() }).is_err(),

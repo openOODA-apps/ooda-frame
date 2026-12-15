@@ -110,6 +110,35 @@ fn cmd_pins(fr: &FsReadCap, fw: &FsWriteCap, env: &EnvCap, args: List[String]) -
     return 0;
 }
 
+fn cmd_conv_stats(sub: String, args: List[String]) -> Int {
+    if sub == "conv" && list_len(args) == 4 {
+        let cv: Result[Int, String] = frame_calc_eval(list_get(args, 1));
+        if cv.is_err() {
+            eprintln("ooda-frame conv: invalid value");
+            return 2;
+        }
+        let ur: Result[String, String] = frame_unit_conv(match cv { Ok(x) => x, Err(_) => 0 },
+            list_get(args, 2), list_get(args, 3));
+        if ur.is_err() {
+            eprintln("ooda-frame conv: " + match ur { Ok(_) => "", Err(e) => e });
+            return 2;
+        }
+        println(match ur { Ok(s) => s, Err(_) => "" });
+        return 0;
+    }
+    if sub == "stats" && list_len(args) == 2 {
+        let sr: Result[String, String] = frame_stats_summary(list_get(args, 1));
+        if sr.is_err() {
+            eprintln("ooda-frame stats: " + match sr { Ok(_) => "", Err(e) => e });
+            return 2;
+        }
+        println(match sr { Ok(s) => s, Err(_) => "" });
+        return 0;
+    }
+    eprintln("usage: ooda-frame " + sub + " <args>");
+    return 2;
+}
+
 pub fn frame_cli_dispatch(fs: &FsCap, fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap,
     env: &EnvCap, ffi: &FfiCap, args: List[String]) -> Result[Int, String] {
     if list_len(args) == 0 {
@@ -139,20 +168,8 @@ pub fn frame_cli_dispatch(fs: &FsCap, fr: &FsReadCap, fw: &FsWriteCap, proc: &Pr
         println(v.to_string() + " (" + frame_to_hex(v) + " | " + frame_to_bin(v) + " | " + frame_to_oct(v) + ")");
         return Ok(0);
     }
-    if sub == "conv" && list_len(args) == 4 {
-        let cv: Result[Int, String] = frame_calc_eval(list_get(args, 1));
-        if cv.is_err() { eprintln("ooda-frame conv: invalid value"); return Ok(2); }
-        let ur: Result[String, String] = frame_unit_conv(match cv { Ok(x) => x, Err(_) => 0 },
-            list_get(args, 2), list_get(args, 3));
-        if ur.is_err() { eprintln("ooda-frame conv: " + match ur { Ok(_) => "", Err(e) => e }); return Ok(2); }
-        println(match ur { Ok(s) => s, Err(_) => "" });
-        return Ok(0);
-    }
-    if sub == "stats" && list_len(args) == 2 {
-        let sr: Result[String, String] = frame_stats_summary(list_get(args, 1));
-        if sr.is_err() { eprintln("ooda-frame stats: " + match sr { Ok(_) => "", Err(e) => e }); return Ok(2); }
-        println(match sr { Ok(s) => s, Err(_) => "" });
-        return Ok(0);
+    if sub == "conv" || sub == "stats" {
+        return Ok(cmd_conv_stats(sub, args));
     }
     if sub == "run" { return Ok(cmd_run(fs, fr, fw, proc, env, ffi, args)); }
     if sub == "render" { return Ok(cmd_render(fr, fw, proc, env, args)); }

@@ -21,17 +21,17 @@ dist/ooda-frame-native: core/native/main.oo core/native/proto.oo core/native/tex
 build-openooda: dist/ooda-frame-native
 	@mkdir -p dist .ooda-cache/ooda-tmp
 	OO_LIST_AMBIENT_QUOTA=$(OO_LIST_AMBIENT_QUOTA) OODACODEX=$(OODACODEX) $(OODA_COMPILER) build --target x86_64-openooda cli/main.oo -o dist/ooda-frame-openooda-x86_64
-	@readelf -d dist/ooda-frame-openooda-x86_64 | grep -q NEEDED && { echo "FAIL: NEEDED in dist/ooda-frame-openooda-x86_64"; exit 1; } || true
-	@readelf -l dist/ooda-frame-openooda-x86_64 | grep -q INTERP && { echo "FAIL: INTERP in dist/ooda-frame-openooda-x86_64"; exit 1; } || true
+	@if readelf -d dist/ooda-frame-openooda-x86_64 | grep -q NEEDED; then echo "FAIL: NEEDED in dist/ooda-frame-openooda-x86_64"; exit 1; fi
+	@if readelf -l dist/ooda-frame-openooda-x86_64 | grep -q INTERP; then echo "FAIL: INTERP in dist/ooda-frame-openooda-x86_64"; exit 1; fi
 
 build-linux:
 	@mkdir -p bin dist .ooda-cache/ooda-tmp
 	OO_LIST_AMBIENT_QUOTA=$(OO_LIST_AMBIENT_QUOTA) OODACODEX=$(OODACODEX) $(OODA_COMPILER) build cli/main.oo -o $(BIN)
 	@chmod +x $(BIN)
 	strip $(BIN)
-	@readelf -d $(BIN) | grep -q NEEDED && { echo "FAIL: NEEDED in $(BIN)"; exit 1; } || true
-	@readelf -l $(BIN) | grep -q INTERP && { echo "FAIL: INTERP in $(BIN)"; exit 1; } || true
-	@readelf -h $(BIN) | grep -Eq 'Start of section headers:[[:space:]]*0 \(bytes' && { echo "FAIL: e_shoff == 0 in $(BIN)"; exit 1; } || true
+	@if readelf -d $(BIN) | grep -q NEEDED; then echo "FAIL: NEEDED in $(BIN)"; exit 1; fi
+	@if readelf -l $(BIN) | grep -q INTERP; then echo "FAIL: INTERP in $(BIN)"; exit 1; fi
+	@if readelf -h $(BIN) | grep -Eq 'Start of section headers:[[:space:]]*0 \(bytes'; then echo "FAIL: e_shoff == 0 in $(BIN)"; exit 1; fi
 	@cp -f $(BIN) bin/ooda-frame && cp -f $(BIN) dist/ooda-frame-linux-x86_64
 
 build-windows:
