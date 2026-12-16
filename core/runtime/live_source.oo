@@ -47,8 +47,25 @@ pub fn live_eval_source(proc: &ProcessCap, fr: &FsReadCap, env: &EnvCap, src: St
             frame_eval_source(proc, "cmd:uname") + ",ONLINE," + (if ld == "" { "0.00" } else { ld });
     }
     if src == "live:pins" { return live_pins_str(fr, env); }
+    if src == "live:software" { return live_software_str(proc); }
     if str_starts_with(src, "cmd:") { return frame_eval_source(proc, src); }
     return src;
+}
+
+pub fn live_software_verify_json(raw: String) -> Bool {
+    return str_contains(raw, "\"sig\":\"verified\"") && str_contains(raw, "\"status\":\"pass\"");
+}
+
+pub fn live_software_str(proc: &ProcessCap) -> String {
+    let cat: Result[String, String] = sys_exec(proc, "ooda-software", "catalog", "--json");
+    if cat.is_err() { return "refused: ooda-software catalog unavailable"; }
+    let cjson: String = str_trim(match cat { Ok(s) => s, Err(_) => "" });
+    if !live_software_verify_json(cjson) { return "refused: ooda-software catalog unverified"; }
+    let sr: Result[String, String] = sys_exec(proc, "ooda-software", "search", "ooda");
+    if sr.is_err() { return "refused: ooda-software search failed"; }
+    let raw: String = str_trim(match sr { Ok(s) => s, Err(_) => "" });
+    if raw == "" { return "refused: ooda-software empty catalog"; }
+    return raw;
 }
 
 pub fn frame_action_request(st: &mut TrustActionState, label: String, action: String) {

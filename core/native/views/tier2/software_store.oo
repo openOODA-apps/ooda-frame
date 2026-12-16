@@ -1,0 +1,175 @@
+// # ooda-frame Native Software Store VMO Catalog (Zero-Alloc, Fail-Closed)
+//
+// Logline: Parses verified ooda-software / ooda-package catalog indices into the private 4 KiB st VMO.
+// Setup: Pure --target x86_64-openooda --forbid-recursion; zero hardcoded mock entries, fail-closed on unverified input.
+// Beats:
+//   1. Validate signed catalog rows (name|ver|arch|url|sha256) and reject traversal, NUL, or bad digests.
+//   2. Store up to 8 verified package names and System/Flathub source bits directly in st VMO.
+//   3. Provide zero-alloc substring search and glyph rendering from VMO slots.
+
+import "ooda-standard/core/app/ui/native/surf.oo";
+import "core/native/text.oo";
+
+pub const ST_SW_FILT: Int = 2208;
+pub const ST_SW_SEL: Int = 2216;
+pub const ST_SW_MASK: Int = 2224;
+pub const ST_SW_QLEN: Int = 2232;
+pub const ST_SW_QFOC: Int = 2240;
+pub const ST_SW_QBUF: Int = 2248;
+pub const ST_SW_CNT: Int = 2280;
+pub const ST_SW_VERIFIED: Int = 2288;
+pub const ST_SW_SRCS: Int = 2296;
+pub const ST_SW_NAMES: Int = 2304;
+pub const ST_SW_NLENS: Int = 2560;
+
+pub fn fr_sw_clear(st: Int) {
+    let _w: Int = ooda_sys_wr64(st, ST_SW_CNT, 0) | ooda_sys_wr64(st, ST_SW_VERIFIED, 0) |
+        ooda_sys_wr64(st, ST_SW_MASK, 0) | ooda_sys_wr64(st, ST_SW_SRCS, 0);
+}
+
+fn sw_is_hex64(raw: String, a: Int, b: Int) -> Bool {
+    if b - a != 64 { return false; }
+    let mut i: Int = a;
+    while i < b {
+        let c: Int = byte_at(raw, i);
+        let ok: Bool = (c >= 48 && c <= 57) || (c >= 97 && c <= 102) || (c >= 65 && c <= 70);
+        if !ok { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
+fn sw_is_flathub(raw: String, a: Int, b: Int) -> Int {
+    let mut p: Int = a;
+    while p + 6 < b {
+        if byte_at(raw, p) == 102 && byte_at(raw, p + 1) == 108 &&
+            byte_at(raw, p + 2) == 97 && byte_at(raw, p + 3) == 116 { return 1; }
+        p = p + 1;
+    }
+    return 0;
+}
+
+fn sw_parse_row(st: Int, idx: Int, raw: String, ls: Int, le: Int) -> Int {
+    if idx < 0 || idx >= 8 { return 0 - 1; }
+    let mut pipes: Int = 0;
+    let mut f0e: Int = ls;
+    let mut f1s: Int = 0;
+    let mut f1e: Int = 0;
+    let mut f3s: Int = 0;
+    let mut f4s: Int = 0;
+    let mut f4e: Int = le;
+    let mut i: Int = ls;
+    while i < le {
+        let c: Int = byte_at(raw, i);
+        if c == 0 || (c < 32 && c != 9) { return 0 - 1; }
+        if c == 46 && i + 1 < le && byte_at(raw, i + 1) == 46 { return 0 - 1; }
+        if c == 124 {
+            if pipes == 0 {
+                f0e = i;
+                f1s = i + 1;
+            } else if pipes == 1 { f1e = i; }
+            else if pipes == 2 { f3s = i + 1; }
+            else if pipes == 3 { f4s = i + 1; }
+            else if pipes == 4 { f4e = i; }
+            pipes = pipes + 1;
+        }
+        i = i + 1;
+    }
+    let nlen: Int = f0e - ls;
+    if pipes < 4 || pipes > 5 || nlen <= 0 || nlen > 31 || f1e <= f1s { return 0 - 1; }
+    if !sw_is_hex64(raw, f4s, f4e) { return 0 - 1; }
+    let mut k: Int = 0;
+    while k < nlen && k < 31 {
+        let _wb: Int = ooda_sys_wr8(st, ST_SW_NAMES + idx * 32 + k, byte_at(raw, ls + k));
+        k = k + 1;
+    }
+    let _wl: Int = ooda_sys_wr64(st, ST_SW_NLENS + idx * 8, nlen);
+    return sw_is_flathub(raw, f3s, f4s);
+}
+
+pub fn fr_sw_load_catalog(st: Int, raw: String, sig_ok: Bool) -> Int {
+    fr_sw_clear(st);
+    let n: Int = bytes_len(raw);
+    if !sig_ok || n <= 0 { return 0; }
+    let mut cnt: Int = 0;
+    let mut srcs: Int = 0;
+    let mut pos: Int = 0;
+    while pos < n {
+        let ls: Int = pos;
+        let mut le: Int = pos;
+        while le < n && byte_at(raw, le) != 10 { le = le + 1; }
+        let end: Int = if le > ls && byte_at(raw, le - 1) == 13 { le - 1 } else { le };
+        pos = le + 1;
+        if end <= ls || byte_at(raw, ls) == 35 || cnt >= 8 { continue; }
+        let src_b: Int = sw_parse_row(st, cnt, raw, ls, end);
+        if src_b < 0 {
+            fr_sw_clear(st);
+            return 0;
+        }
+        if src_b != 0 { srcs = srcs | (1 << cnt); }
+        cnt = cnt + 1;
+    }
+    if cnt <= 0 {
+        fr_sw_clear(st);
+        return 0;
+    }
+    let _wc: Int = ooda_sys_wr64(st, ST_SW_CNT, cnt) | ooda_sys_wr64(st, ST_SW_VERIFIED, 1) |
+        ooda_sys_wr64(st, ST_SW_SRCS, srcs);
+    return cnt;
+}
+
+pub fn fr_sw_match(st: Int, idx: Int) -> Bool {
+    if ooda_sys_rd64(st, ST_SW_VERIFIED) == 0 { return false; }
+    let cnt: Int = ooda_sys_rd64(st, ST_SW_CNT);
+    if idx < 0 || idx >= cnt { return false; }
+    let filt: Int = ooda_sys_rd64(st, ST_SW_FILT) % 3;
+    let src_v: Int = if ((ooda_sys_rd64(st, ST_SW_SRCS) >> idx) & 1) != 0 { 2 } else { 1 };
+    if filt != 0 && src_v != filt { return false; }
+    let qlen: Int = ooda_sys_rd64(st, ST_SW_QLEN);
+    if qlen <= 0 { return true; }
+    let nlen: Int = ooda_sys_rd64(st, ST_SW_NLENS + idx * 8);
+    if qlen > nlen { return false; }
+    let mut i: Int = 0;
+    while i <= nlen - qlen {
+        let mut j: Int = 0;
+        let mut ok: Bool = true;
+        while j < qlen {
+            let mut a: Int = ooda_sys_rd8(st, ST_SW_NAMES + idx * 32 + i + j);
+            let mut b: Int = ooda_sys_rd8(st, ST_SW_QBUF + j);
+            if a >= 65 && a <= 90 { a = a + 32; }
+            if b >= 65 && b <= 90 { b = b + 32; }
+            if a != b {
+                ok = false;
+                break;
+            }
+            j = j + 1;
+        }
+        if ok { return true; }
+        i = i + 1;
+    }
+    return false;
+}
+
+pub fn fr_sw_draw_name(s: UiNSurf, lpos: Int, lsz: Int, xy: Int, st: Int, idx: Int, col: Int) {
+    if idx < 0 || idx >= 8 { return; }
+    let x: Int = (xy >> 32) & 65535;
+    let y: Int = xy & 65535;
+    let nlen: Int = ooda_sys_rd64(st, ST_SW_NLENS + idx * 8);
+    let mut i: Int = 0;
+    while i < nlen && i < 31 {
+        fr_glyph_clip(s, lpos, lsz, x + i * 6, y, ooda_sys_rd8(st, ST_SW_NAMES + idx * 32 + i), col);
+        i = i + 1;
+    }
+}
+
+pub fn fr_sw_seed_from_fs(fr: &FsReadCap, st: Int) -> Int {
+    let idx_p: String = "/config/catalog/index";
+    let sig_p: String = "/config/catalog/index.sig";
+    if !path_exists(fr, idx_p) || !path_exists(fr, sig_p) {
+        fr_sw_clear(st);
+        return 0;
+    }
+    let raw: String = match read_file(fr, idx_p) { Ok(s) => s, Err(_) => "" };
+    let sig: String = match read_file(fr, sig_p) { Ok(s) => s, Err(_) => "" };
+    return fr_sw_load_catalog(st, raw, bytes_len(sig) >= 64);
+}

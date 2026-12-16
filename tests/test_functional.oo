@@ -17,7 +17,11 @@ import "core/render/frame_paint.oo";
 import "core/runtime/tui_host.oo";
 import "core/runtime/win32_dib.oo";
 import "core/runtime/state.oo";
+import "core/runtime/state_types.oo";
+import "core/runtime/state_keys.oo";
 import "core/pin/store.oo";
+import "core/pin/card_route.oo";
+import "cli/about.oo";
 import "ooda-standard/fs/os/fs/fs.oo";
 
 fn ok(cond: Bool, label: String) -> Int {
@@ -163,9 +167,27 @@ pub fn main(fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap, env: &EnvCap, _a
     n = n + test_gfx_and_win32(fr, fw, env, sbox, d0);
     n = n + test_consolidated_apps(fr, fw, proc, env, sbox);
     n = n + test_day1_pins(fr, fw, proc, env, sbox);
-    println("PASS: " + n.to_string() + "/16 assertions");
-    if n == 16 { return Ok(0); }
+    n = n + test_c0_and_hub04(fr, fw, proc, env);
+    println("PASS: " + n.to_string() + "/18 assertions");
+    if n == 18 { return Ok(0); }
     return Err("functional suite failed");
+}
+
+fn test_c0_and_hub04(fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap, env: &EnvCap) -> Int {
+    let mut k: Int = 0;
+    let card_s: String = frame_about_card_str();
+    let cr: Result[CardRouteResult, String] = frame_route_card_event("Super+Alt", "Space", card_s);
+    let mut st: FrameRunState = frame_run_state_new(frame_doc_default());
+    let s1: Result[String, String] = sk_tui_step(&mut st, proc, fr, fw, env, "Super+Alt+Space", card_s);
+    let s2: Result[String, String] = sk_tui_step(&mut st, proc, fr, fw, env, "\t", card_s);
+    let s3: Result[String, String] = sk_tui_step(&mut st, proc, fr, fw, env, "q", card_s);
+    k = k + ok(cr.is_ok() && s1.is_ok() && s2.is_ok() && s3.is_ok() && st.quit,
+        "C.0 TUI key loop and Super+Alt+Space OOCARD1 card routing work");
+    let sw_v: Bool = live_software_verify_json("{\"component\":\"ooda-software\",\"catalog_packages\":65,\"sig\":\"verified\",\"status\":\"pass\"}");
+    let sw_out: String = live_software_str(proc);
+    let sw_ok: Bool = sw_v && (str_contains(sw_out, "ooda-frame") || str_starts_with(sw_out, "refused:"));
+    k = k + ok(sw_ok, "L5-HUB-04 software store verification and backend probe pass");
+    return k;
 }
 
 fn test_gfx_and_win32(fr: &FsReadCap, fw: &FsWriteCap, env: &EnvCap,

@@ -8,22 +8,21 @@
 //   3. Honor NO_COLOR by stripping all ANSI SGR escape sequences cleanly.
 
 import "ooda-standard/core/primitives/byte/byte.oo";
+import "ooda-standard/fs/os/host_grp/host_sys.oo";
 import "core/schema/frame_doc.oo";
 import "core/calc/eval.oo";
 import "core/render/theme_sync.oo";
 import "core/render/gfx3d_pane.oo";
+import "core/runtime/state_types.oo";
+import "core/runtime/state_keys.oo";
 
 fn tui_sgr(no_color: Bool, col: Int) -> String {
     if no_color { return ""; }
+    if col < 0 { return byte_chr(27) + "[0m"; }
     let r: Int = (col >> 16) & 255;
     let g: Int = (col >> 8) & 255;
     let b: Int = col & 255;
     return byte_chr(27) + "[38;2;" + r.to_string() + ";" + g.to_string() + ";" + b.to_string() + "m";
-}
-
-fn tui_rst(no_color: Bool) -> String {
-    if no_color { return ""; }
-    return byte_chr(27) + "[0m";
 }
 
 fn tui_rep(ch: String, n: Int) -> String {
@@ -49,14 +48,14 @@ fn tui_fit(s: String, w: Int) -> String {
 fn tui_line(no_color: Bool, brd_col: Int, fg_col: Int, w: Int, txt: String) {
     let b: String = tui_sgr(no_color, brd_col);
     let f: String = tui_sgr(no_color, fg_col);
-    let r: String = tui_rst(no_color);
+    let r: String = tui_sgr(no_color, 0 - 1);
     println(b + "│ " + f + tui_fit(txt, w - 4) + b + " │" + r);
 }
 
 fn tui_paint_3d(fr: &FsReadCap, pal: FramePalette, p: FramePane, w: Int, nc: Bool) {
     let fb: Fb3D = oo3d_render_pane_fb(fr, pal, p, 36, 12);
     let b: String = tui_sgr(nc, pal.border);
-    let r: String = tui_rst(nc);
+    let r: String = tui_sgr(nc, 0 - 1);
     let mut y: Int = 0;
     while y < 12 {
         let mut row: String = "";
@@ -92,7 +91,7 @@ fn tui_paint_pane(fr: &FsReadCap, pal: FramePalette, p: FramePane, w: Int, nc: B
     let dash: Int = if w > chars_len(hdr) + 3 { w - chars_len(hdr) - 3 } else { 1 };
     let b: String = tui_sgr(nc, pal.border);
     let a: String = tui_sgr(nc, pal.accent);
-    let r: String = tui_rst(nc);
+    let r: String = tui_sgr(nc, 0 - 1);
     println(b + "╭─" + a + hdr + b + tui_rep("─", dash) + "╮" + r);
     if p.kind == "calc" {
         let ev: Result[Int, String] = frame_calc_eval(p.source);
@@ -145,7 +144,7 @@ pub fn frame_run_tui(fr: &FsReadCap, env: &EnvCap, doc: FrameDoc, cols: Int) -> 
     let b: String = tui_sgr(nc, pal.border);
     let f: String = tui_sgr(nc, pal.fg);
     let a: String = tui_sgr(nc, pal.accent);
-    let r: String = tui_rst(nc);
+    let r: String = tui_sgr(nc, 0 - 1);
     println(b + "╭" + tui_rep("─", w - 2) + "╮" + r);
     let h_txt: String = "ooda-frame  |  " + doc.title + "  [" + doc.caps + "]";
     println(b + "│ " + a + tui_fit(h_txt, w - 4) + b + " │" + r);
@@ -155,7 +154,29 @@ pub fn frame_run_tui(fr: &FsReadCap, env: &EnvCap, doc: FrameDoc, cols: Int) -> 
         tui_paint_pane(fr, pal, list_get(doc.panes, i), w, nc);
         i = i + 1;
     }
-    println(f + "[Ctrl+M] Morph  [Ctrl+P] Pin  [Tab] Focus  [Esc] Close  |  theme: " + pal.name +
+    println(f + "[Ctrl+M] Morph  [Ctrl+P] Pin  [Tab] Focus  [Super+Alt+Space] Card  [Esc/q] Close  |  theme: " + pal.name +
         "  chrome: " + pal.chrome_mode + "  icons: " + pal.icon_mode + r);
+    return 0;
+}
+
+pub fn frame_run_tui_loop(fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap,
+    env: &EnvCap, ffi: &FfiCap, doc: FrameDoc, cols: Int, card_raw: String) -> Int {
+    let rc: Int = frame_run_tui(fr, env, doc, cols);
+    if rc != 0 || !ooda_host_stdin_is_tty(fr, env) { return rc; }
+    let mut st: FrameRunState = frame_run_state_new(doc);
+    let _er: Result[String, String] = ooda_tui_enable_raw(ffi, "");
+    while !st.quit {
+        let cr: Result[String, String] = ooda_read_stdin_chunk(fr, 150);
+        if cr.is_err() { break; }
+        let raw_k: String = match cr { Ok(s) => s, Err(_) => "" };
+        if raw_k == "" { continue; }
+        let sr: Result[String, String] = sk_tui_step(&mut st, proc, fr, fw, env, raw_k, card_raw);
+        if sr.is_ok() && st.dirty && !st.quit {
+            let _r: Int = frame_run_tui(fr, env, st.doc, cols);
+            if st.status_msg != "ready" { println("[status] " + st.status_msg); }
+            st.dirty = false;
+        }
+    }
+    let _dr: Result[String, String] = ooda_tui_disable_raw(ffi, "");
     return 0;
 }

@@ -1,0 +1,95 @@
+// # ooda-frame Super+Alt+Space Card Routing & OOCARD1 Validator
+//
+// Logline: Routes Super+Alt+Space card events through Omarchy Super-Menu bindings and OOCARD1 validation.
+// Setup: Imports oocard.oo and super_menu.oo; fails closed on malformed cards, bad hotkeys, or cap escalation.
+// Beats:
+//   1. Validate hotkey combo via omarchy_keymap_with_defaults() and require super_menu binding.
+//   2. Parse and validate OOCARD1 card payload with oocard_parse and reject traversal/shell/cap escalation.
+//   3. Resolve matching Super-Menu branch and format deterministic route summary.
+
+import "ooda-standard/core/app/oocard.oo";
+import "ooda-standard/core/app/ui/omarchy/super_menu.oo";
+import "ooda-standard/core/primitives/str.oo";
+
+pub type CardRouteResult = struct {
+    action: String,
+    card_name: String,
+    branch: String,
+    valid: Bool
+};
+
+fn cr_safe_token(s: String) -> Bool {
+    if bytes_len(s) == 0 || str_contains(s, "..") || str_contains(s, ";") ||
+        str_contains(s, "|") || str_contains(s, "$") || str_contains(s, "`") {
+        return false;
+    }
+    return true;
+}
+
+fn cr_caps_safe(caps: String) -> Bool {
+    if str_contains(caps, "Sys") || str_contains(caps, "Dma") ||
+        str_contains(caps, "Kernel") || str_contains(caps, "RawMem") {
+        return false;
+    }
+    return true;
+}
+
+fn cr_match_branch(intents: String, verbs: String) -> String {
+    let hay: String = str_to_lowercase(intents + "," + verbs);
+    let tree: List[SuperMenuNode] = omarchy_super_menu_tree();
+    let mut i: Int = 0;
+    while i < list_len(&tree) {
+        let nd: SuperMenuNode = list_get(&tree, i);
+        let br: String = str_to_lowercase(nd.branch);
+        if str_contains(hay, br) || str_contains(hay, str_to_lowercase(nd.label)) {
+            return nd.branch;
+        }
+        i = i + 1;
+    }
+    return "Apps";
+}
+
+pub fn frame_route_card_event(mods: String, key: String, card_raw: String) -> Result[CardRouteResult, String] {
+    let km: KeymapTable = omarchy_keymap_with_defaults();
+    let act: String = keymap_lookup(km, str_trim(mods), str_trim(key));
+    if act != "super_menu" {
+        return Err("ERR\tcard_route\tunsupported_hotkey");
+    }
+    let cr: Result[OoCard, String] = oocard_parse(card_raw);
+    if cr.is_err() {
+        return Err(match cr { Ok(_) => "ERR\tcard_route\tbad_card", Err(e) => e });
+    }
+    let card: OoCard = match cr {
+        Ok(c) => c,
+        Err(_) => OoCard {
+            valid: false, name: "", tagline: "", intents: "",
+            verbs: "", caps: "", connects: "", example: "", err: ""
+        }
+    };
+    if !cr_safe_token(card.name) || !cr_caps_safe(card.caps) {
+        return Err("ERR\tcard_route\tunsafe_card");
+    }
+    let br: String = cr_match_branch(card.intents, card.verbs);
+    return Ok(CardRouteResult {
+        action: act,
+        card_name: card.name,
+        branch: br,
+        valid: true
+    });
+}
+
+pub fn frame_super_menu_summary() -> String {
+    let tree: List[SuperMenuNode] = omarchy_super_menu_tree();
+    let mut out: String = "Super+Alt+Space:";
+    let mut prev: String = "";
+    let mut i: Int = 0;
+    while i < list_len(&tree) {
+        let nd: SuperMenuNode = list_get(&tree, i);
+        if nd.branch != prev {
+            out = out + " [" + nd.branch + "]";
+            prev = nd.branch;
+        }
+        i = i + 1;
+    }
+    return out;
+}

@@ -14,6 +14,7 @@ import "core/render/frame_paint.oo";
 import "core/runtime/wl_host.oo";
 import "core/runtime/tui_host.oo";
 import "core/runtime/state.oo";
+import "cli/about.oo";
 
 pub fn load_valid_doc(fr: &FsReadCap, path: String) -> Result[FrameDoc, String] {
     if !frame_path_safe(path) || !path_exists(fr, path) {
@@ -122,6 +123,6 @@ pub fn cmd_run(fs: &FsCap, fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap,
         return 2;
     }
     let wl: String = match env_get(env, "WAYLAND_DISPLAY") { Ok(s) => str_trim(s), Err(_) => "" };
-    if force_tui || wl == "" { return frame_run_tui(fr, env, doc, 76); }
+    if force_tui || wl == "" { return frame_run_tui_loop(fr, fw, proc, env, ffi, doc, 76, frame_about_card_str()); }
     return frame_run_wayland(fs, fr, fw, proc, env, ffi, doc, frame_doc_dims(doc, (rw << 16) | rh, cli_set));
 }

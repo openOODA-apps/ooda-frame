@@ -10,11 +10,13 @@ import "core/native/views/tier2/clock.oo";
 import "core/native/views/tier2/calendar.oo";
 import "core/native/views/tier2/screenshot.oo";
 import "core/native/views/tier2/software.oo";
+import "core/native/views/tier2/software_store.oo";
 
 pub fn fr_seed_tier2(st: Int) {
     let _c: Int = ooda_sys_wr64(st, ST_CAL_MON, 11) | ooda_sys_wr64(st, ST_CAL_YEAR, 2026) |
         ooda_sys_wr64(st, ST_CAL_SEL, 9);
-    let _s: Int = ooda_sys_wr64(st, ST_CAP_CNT, 3) | ooda_sys_wr64(st, ST_SW_MASK, 11);
+    let _s: Int = ooda_sys_wr64(st, ST_CAP_CNT, 3);
+    fr_sw_clear(st);
 }
 
 pub fn fr_tier2_hit_bi(st: Int, mode: Int, w: Int, h: Int, mx: Int, my: Int) -> Int {
@@ -130,12 +132,16 @@ fn fr_tier2_click_sw(st: Int, hit: Int) -> Int {
         let _fl: Int = ooda_sys_wr64(st, ST_SW_FILT, hit - 1);
         return 1;
     }
-    if hit >= 10 && hit < 16 {
+    if hit >= 10 && hit < 18 {
+        let cnt: Int = ooda_sys_rd64(st, ST_SW_CNT);
+        if ooda_sys_rd64(st, ST_SW_VERIFIED) == 0 || hit - 10 >= cnt { return 0; }
         let _sl: Int = ooda_sys_wr64(st, ST_SW_SEL, hit - 10);
         return 1;
     }
     if hit == 20 {
-        let sel: Int = ooda_sys_rd64(st, ST_SW_SEL) % 6;
+        let cnt: Int = ooda_sys_rd64(st, ST_SW_CNT);
+        if ooda_sys_rd64(st, ST_SW_VERIFIED) == 0 || cnt <= 0 { return 0; }
+        let sel: Int = ooda_sys_rd64(st, ST_SW_SEL) % cnt;
         let mask: Int = ooda_sys_rd64(st, ST_SW_MASK);
         let _mk: Int = ooda_sys_wr64(st, ST_SW_MASK, mask ^ (1 << sel));
         return 1;

@@ -9,6 +9,7 @@
 import "core/schema/frame_doc.oo";
 import "core/morph/ai_morph.oo";
 import "core/pin/store.oo";
+import "core/pin/card_route.oo";
 import "core/runtime/live_source.oo";
 import "core/runtime/pane_actions.oo";
 import "core/runtime/pane_dispatch.oo";
@@ -81,4 +82,75 @@ pub fn sk_handle_key(st: &mut FrameRunState, proc: &ProcessCap, fr: &FsReadCap, 
         return;
     }
     sk_handle_text(st, fr, fw, env, key, ch);
+}
+
+pub fn sk_decode_tui_key(raw: String) -> String {
+    let n: Int = bytes_len(raw);
+    if n == 0 { return "unknown"; }
+    let esc: String = byte_chr(27);
+    if raw == esc { return "esc"; }
+    if raw == "\t" { return "tab"; }
+    if raw == "\r" || raw == "\n" { return "enter"; }
+    if raw == esc + "[32;9u" || raw == esc + "[32;11u" || raw == "Super+Alt+Space" {
+        return "super_alt_space";
+    }
+    if n == 1 {
+        let b: Int = byte_at(raw, 0);
+        if b == 113 || b == 81 { return "quit"; }
+        if b == 112 || b == 16 { return "pin"; }
+        if b == 114 { return "refresh"; }
+        if b == 47 || b == 13 { return "morph"; }
+        if b >= 32 && b <= 126 { return raw; }
+    }
+    return "unknown";
+}
+
+pub fn sk_tui_step(st: &mut FrameRunState, proc: &ProcessCap, fr: &FsReadCap, fw: &FsWriteCap,
+    env: &EnvCap, raw: String, card_raw: String) -> Result[String, String] {
+    let dec: String = sk_decode_tui_key(raw);
+    if dec == "unknown" { return Err("ERR\ttui\tinvalid_key"); }
+    if dec == "quit" || dec == "esc" {
+        if st.morph_on {
+            st.morph_on = false;
+            st.dirty = true;
+            return Ok("morph_cancel");
+        }
+        st.quit = true;
+        st.dirty = true;
+        return Ok("quit");
+    }
+    if dec == "tab" {
+        let np: Int = list_len(st.doc.panes);
+        if np > 0 { st.focus_pane = (st.focus_pane + 1) % np; }
+        st.dirty = true;
+        return Ok("focus");
+    }
+    if dec == "pin" {
+        let pr: Result[String, String] = pin_save(fr, fw, env, "active-frame", st.doc);
+        if pr.is_err() { return Err("ERR\ttui\tpin_failed"); }
+        st.status_msg = "pinned";
+        st.dirty = true;
+        return Ok("pinned");
+    }
+    if dec == "refresh" {
+        let t_txt: String = pa_timer_format(proc, st.timer_sec, st.timer_running, st.timer_cd, &st.timer_laps);
+        let mut chg: Bool = false;
+        let nd: FrameDoc = pd_tick_doc(st.doc, proc, fr, env, t_txt, &mut chg);
+        if chg { st.doc = nd; }
+        st.dirty = true;
+        return Ok("refresh");
+    }
+    if dec == "super_alt_space" {
+        let rr: Result[CardRouteResult, String] = frame_route_card_event("Super+Alt", "Space", card_raw);
+        if rr.is_err() { return Err(match rr { Ok(_) => "ERR\tcard_route", Err(e) => e }); }
+        let res: CardRouteResult = match rr {
+            Ok(x) => x,
+            Err(_) => CardRouteResult { action: "", card_name: "", branch: "", valid: false }
+        };
+        st.status_msg = res.branch + ":" + res.card_name + " | " + frame_super_menu_summary();
+        st.dirty = true;
+        return Ok(res.action + ":" + res.branch);
+    }
+    sk_handle_text(st, fr, fw, env, 0, dec);
+    return Ok("key:" + dec);
 }

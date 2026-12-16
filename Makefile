@@ -14,7 +14,7 @@ BIN := dist/ooda-frame
 
 all: verify
 
-dist/ooda-frame-native: core/native/main.oo core/native/proto.oo core/native/text.oo core/native/fx.oo core/native/calc_eval.oo core/native/input.oo core/native/view.oo core/native/views/calc.oo core/native/views/photos.oo core/native/views/generic.oo core/native/views/files.oo core/native/views/settings.oo core/native/views/telemetry.oo core/native/views/notepad.oo core/native/views/tier1/input.oo core/native/views/tier2/clock.oo core/native/views/tier2/calendar.oo core/native/views/tier2/screenshot.oo core/native/views/tier2/software.oo core/native/views/tier2/input.oo core/native/views/tier3/passwords.oo core/native/views/tier3/chat.oo core/native/views/tier3/remote.oo core/native/views/tier3/camera.oo core/native/views/tier3/flasher.oo core/native/views/tier3/studio.oo core/native/views/tier3/input.oo
+dist/ooda-frame-native: core/native/main.oo core/native/proto.oo core/native/text.oo core/native/fx.oo core/native/calc_eval.oo core/native/input.oo core/native/view.oo core/native/views/calc.oo core/native/views/photos.oo core/native/views/generic.oo core/native/views/files.oo core/native/views/settings.oo core/native/views/telemetry.oo core/native/views/notepad.oo core/native/views/tier1/input.oo core/native/views/tier2/clock.oo core/native/views/tier2/calendar.oo core/native/views/tier2/screenshot.oo core/native/views/tier2/software.oo core/native/views/tier2/software_store.oo core/native/views/tier2/input.oo core/native/views/tier3/passwords.oo core/native/views/tier3/chat.oo core/native/views/tier3/remote.oo core/native/views/tier3/camera.oo core/native/views/tier3/flasher.oo core/native/views/tier3/studio.oo core/native/views/tier3/input.oo
 	@mkdir -p dist .ooda-cache/ooda-tmp
 	OO_LIST_AMBIENT_QUOTA=$(OO_LIST_AMBIENT_QUOTA) OODACODEX=$(OODACODEX) $(OODA_COMPILER) build --target x86_64-openooda --forbid-recursion core/native/main.oo -o $@
 
@@ -32,7 +32,7 @@ build-linux:
 	@if readelf -d $(BIN) | grep -q NEEDED; then echo "FAIL: NEEDED in $(BIN)"; exit 1; fi
 	@if readelf -l $(BIN) | grep -q INTERP; then echo "FAIL: INTERP in $(BIN)"; exit 1; fi
 	@if readelf -h $(BIN) | grep -Eq 'Start of section headers:[[:space:]]*0 \(bytes'; then echo "FAIL: e_shoff == 0 in $(BIN)"; exit 1; fi
-	@cp -f $(BIN) bin/ooda-frame && cp -f $(BIN) dist/ooda-frame-linux-x86_64
+	@rm -f bin/ooda-frame dist/ooda-frame-linux-x86_64 && cp $(BIN) bin/ooda-frame && cp $(BIN) dist/ooda-frame-linux-x86_64
 
 build-windows:
 	@mkdir -p dist .ooda-cache/ooda-tmp

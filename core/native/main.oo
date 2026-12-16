@@ -18,6 +18,7 @@ import "core/native/views/photos.oo";
 import "core/native/views/notepad.oo";
 import "core/native/views/tier1/input.oo";
 import "core/native/views/tier2/input.oo";
+import "core/native/views/tier2/software_store.oo";
 import "core/native/views/tier2/clock.oo";
 import "core/native/views/tier3/input.oo";
 import "core/native/views/tier3/camera.oo";
@@ -129,6 +130,7 @@ pub fn main(_fr: &FsReadCap, _rn: &RandCap, args: List[String]) -> Int {
         fr_seed_calc(st);
         fr_seed_notepad(st);
         fr_seed_tier2(st);
+        let _sw: Int = fr_sw_seed_from_fs(_fr, st);
         fr_seed_tier3(st);
         let _s0: Int = ooda_sys_wr64(st, ST_SET_AUTO_TZ, 1) | ooda_sys_wr64(st, ST_TEL_TICK, 1);
         let mut kseq: Int = ooda_sys_rd64(cw, CW_KEY_SEQ);

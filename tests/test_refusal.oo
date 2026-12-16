@@ -13,6 +13,9 @@ import "core/schema/validate.oo";
 import "core/patch/delta.oo";
 import "core/morph/ai_morph.oo";
 import "core/runtime/live_source.oo";
+import "core/runtime/state_types.oo";
+import "core/runtime/state_keys.oo";
+import "core/pin/card_route.oo";
 import "core/calc/eval.oo";
 import "core/pin/store.oo";
 
@@ -25,7 +28,7 @@ fn ok(cond: Bool, label: String) -> Int {
     return 0;
 }
 
-pub fn main(fr: &FsReadCap, proc: &ProcessCap, env: &EnvCap, _args: List[String]) -> Result[Int, String] {
+pub fn main(fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap, env: &EnvCap, _args: List[String]) -> Result[Int, String] {
     let mut n: Int = 0;
     let _no_f: Bool = !path_exists(fr, "/nonexistent-ooda-frame-check");
     let s_kind: String = "title=X\ntheme=ooda-dark\nlayout=single\ncaps=FsRead\npane=p|evil_widget|x|\n";
@@ -62,7 +65,17 @@ pub fn main(fr: &FsReadCap, proc: &ProcessCap, env: &EnvCap, _args: List[String]
     let s_thm_bad: String = "title=T\ntheme=bogus-nonexistent-theme\nlayout=single\ncaps=FsRead\npane=a|terminal|ok|\n";
     let bt: FrameDoc = match frame_parse(s_thm_bad) { Ok(d) => d, Err(_) => frame_doc_default() };
     n = n + ok(frame_validate(bt).is_err(), "unknown or unverified frame theme refused");
-    println("PASS: " + n.to_string() + "/11 assertions");
-    if n == 11 { return Ok(0); }
+    let bad_hk: Result[CardRouteResult, String] = frame_route_card_event("Ctrl", "Space", "OOCARD1\nname=ooda-frame");
+    let bad_cd: Result[CardRouteResult, String] = frame_route_card_event("Super+Alt", "Space", "NOT_CARD\nname=x");
+    let bad_cap_cd: Result[CardRouteResult, String] = frame_route_card_event("Super+Alt", "Space", "OOCARD1\nname=../evil\ncaps=Sys");
+    let mut st: FrameRunState = frame_run_state_new(d0);
+    let bad_k: Result[String, String] = sk_tui_step(&mut st, proc, fr, fw, env, byte_chr(27) + "[99;9z", "");
+    n = n + ok(bad_hk.is_err() && bad_cd.is_err() && bad_cap_cd.is_err() && bad_k.is_err(),
+        "malformed card events, bad hotkeys, cap escalation, and invalid TUI keys refused");
+    let bad_sw_v: Bool = !live_software_verify_json("{\"sig\":\"tampered\",\"status\":\"pass\"}") &&
+        !live_software_verify_json("");
+    n = n + ok(bad_sw_v, "unverified or empty software store backend output refused");
+    println("PASS: " + n.to_string() + "/13 assertions");
+    if n == 13 { return Ok(0); }
     return Err("refusal suite failed");
 }
