@@ -15,6 +15,7 @@ import "core/render/text_box.oo";
 import "core/render/gfx2d.oo";
 import "core/render/gfx2d_shapes.oo";
 import "core/render/theme_sync.oo";
+import "core/render/ui/elevation.oo";
 import "core/render/pane_widgets.oo";
 
 fn media_probe_bytes(raw: String, max_n: Int) -> List[Int] {
@@ -41,19 +42,19 @@ pub fn media_probe_tag(fr: &FsReadCap, env: &EnvCap, src: String) -> String {
 }
 
 fn media_draw_badge(c: &mut FrameCanvas, pal: FramePalette, x: Int, y: Int, tag: String) -> Int {
-    let bw: Int = chars_len(tag) * 6 + 18;
-    fc_sdf_rrect_fill(c, x, y, bw, 18, 999, pal.bg);
-    fc_sdf_rrect_stroke(c, x, y, bw, 18, 999, pal.accent);
-    fc_draw_text_ellip(c, x + 9, y + 6, bw - 18, tag, pal.accent, 1);
+    let bw: Int = fc_text_w(c, tag, 7) + 20;
+    fc_sdf_rrect_fill(c, x, y, bw, 22, 11, pal_pill(pal));
+    fc_sdf_rrect_stroke(c, x, y, bw, 22, 11, pal_pill_edge(pal));
+    fc_draw_text_ellip(c, x + 10, fc_text_center_y(c, 7, y, 22), bw - 20, tag, pal.accent, 7);
     return bw;
 }
 
 fn media_draw_waveform(c: &mut FrameCanvas, pal: FramePalette, x: Int, y: Int, w: Int, h: Int) {
     if w < 24 || h < 18 { return; }
-    fc_sdf_rrect_fill(c, x, y, w, h, 8, pal.bg);
-    fc_sdf_rrect_stroke(c, x, y, w, h, 8, pal.border);
+    fc_sdf_rrect_fill(c, x, y, w, h, 8, pal_elev(pal));
+    fc_sdf_rrect_stroke(c, x, y, w, h, 8, pal_hair(pal));
     let mid_y: Int = y + h / 2;
-    fc_fill_rect(c, x + 8, mid_y, w - 16, 1, pal.border);
+    fc_fill_rect(c, x + 8, mid_y, w - 16, 1, pal_hair(pal));
     let bars: Int = (w - 16) / 6;
     let amps: List[Int] = [22, 48, 76, 94, 58, 34, 66, 88, 72, 40, 62, 90, 50, 28, 60, 84];
     let mut i: Int = 0;
@@ -68,8 +69,7 @@ fn media_draw_waveform(c: &mut FrameCanvas, pal: FramePalette, x: Int, y: Int, w
 
 fn media_draw_timeline(c: &mut FrameCanvas, pal: FramePalette, x: Int, y: Int, w: Int, props: String) {
     if w < 48 { return; }
-    fc_sdf_rrect_fill(c, x, y, w, 8, 999, pal.bg);
-    fc_sdf_rrect_stroke(c, x, y, w, 8, 999, pal.border);
+    fc_sdf_rrect_fill(c, x, y, w, 8, 4, pal_elev(pal));
     let fill_w: Int = (w * 38) / 100;
     if fill_w >= 8 {
         fc_sdf_rrect_fill(c, x, y, fill_w, 8, 999, pal.accent);
@@ -79,27 +79,27 @@ fn media_draw_timeline(c: &mut FrameCanvas, pal: FramePalette, x: Int, y: Int, w
     } else {
         "ooda-standard/core/app/ui/media/*"
     };
-    fc_draw_text_ellip(c, x, y + 14, w, pipe, pal.muted, 1);
+    fc_draw_text_ellip(c, x, y + 14, w, pipe, pal_dim(pal), 3);
 }
 
 pub fn paint_media_pane(fr: &FsReadCap, env: &EnvCap, c: &mut FrameCanvas, pal: FramePalette, r: UiRect, p: FramePane) {
-    let aw: Int = if r.w > 24 { r.w - 24 } else { 0 };
-    if aw < 24 || r.h < 48 { return; }
+    let cont: UiRect = pw_content(r);
+    if cont.w < 24 || cont.h < 40 { return; }
     let tag: String = media_probe_tag(fr, env, p.source);
-    let bw: Int = media_draw_badge(c, pal, r.x + 12, r.y + 32, tag);
-    let sx: Int = r.x + 12 + bw + 8;
-    let sw: Int = r.x + r.w - 12 - sx;
+    let bw: Int = media_draw_badge(c, pal, cont.x, cont.y, tag);
+    let sx: Int = cont.x + bw + 10;
+    let sw: Int = cont.x + cont.w - sx;
     if sw > 24 {
-        fc_draw_text_ellip(c, sx, r.y + 38, sw, p.source, pal.fg, 1);
+        fc_draw_text_ellip(c, sx, fc_text_center_y(c, 1, cont.y, 22), sw, p.source, pal.fg, 1);
     }
-    let wave_y: Int = r.y + 56;
+    let wave_y: Int = cont.y + 32;
     let foot_h: Int = 34;
-    let wave_h: Int = if r.y + r.h - foot_h - wave_y > 18 { r.y + r.h - foot_h - wave_y } else { 0 };
+    let wave_h: Int = if cont.y + cont.h - foot_h - wave_y > 18 { cont.y + cont.h - foot_h - wave_y } else { 0 };
     if wave_h >= 20 {
-        media_draw_waveform(c, pal, r.x + 12, wave_y, aw, wave_h);
+        media_draw_waveform(c, pal, cont.x, wave_y, cont.w, wave_h);
     }
-    let tl_y: Int = r.y + r.h - 28;
-    if tl_y > r.y + 52 {
-        media_draw_timeline(c, pal, r.x + 12, tl_y, aw, p.props);
+    let tl_y: Int = cont.y + cont.h - 28;
+    if tl_y > cont.y + 28 {
+        media_draw_timeline(c, pal, cont.x, tl_y, cont.w, p.props);
     }
 }

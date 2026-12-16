@@ -8,6 +8,7 @@
 
 import "core/schema/frame_doc.oo";
 import "core/render/layout.oo";
+import "core/render/pane_widgets.oo";
 import "core/pin/store.oo";
 import "core/morph/ai_morph.oo";
 import "core/runtime/live_source.oo";
@@ -38,15 +39,9 @@ pub fn pd_scratch_btn(fr: &FsReadCap, fw: &FsWriteCap, env: &EnvCap,
 pub fn pd_hit_control(r: UiRect, p: FramePane, px: Int, py: Int) -> String {
     let toks: List[String] = str_split(p.source, " ");
     let n: Int = list_len(&toks);
-    if n <= 0 { return ""; }
-    let mut cols: Int = if r.w < 180 { 2 } else { 4 };
-    if n < cols { cols = n; }
-    let bw: Int = (r.w - 24 - (cols - 1) * 6) / (if cols < 1 { 1 } else { cols });
     let mut bi: Int = 0;
     while bi < n && bi < 24 {
-        let bx: Int = r.x + 12 + (bi % cols) * (bw + 6);
-        let by: Int = r.y + 32 + (bi / cols) * 30;
-        if ui_rect_contains(ui_rect_new(bx, by, bw, 24), px, py) { return list_get(&toks, bi); }
+        if ui_rect_contains(pw_ctrl_rect(r, p, bi), px, py) { return list_get(&toks, bi); }
         bi = bi + 1;
     }
     return "";

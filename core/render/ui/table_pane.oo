@@ -1,0 +1,140 @@
+// # ooda-frame Striped TrueType Table Pane
+//
+// Logline: Renders striped, column-aligned tables with right-aligned numerics and a thin overlay scrollbar.
+// Setup: Imports pane_widgets.oo (pw_content) and theme tiers.
+// Beats:
+//   1. Measure cells for proportional column widths.
+//   2. Stripe rows on elevation tiers; right-align numeric columns.
+//   3. Overlay a 4px scrollbar when rows overflow.
+
+import "core/schema/frame_doc.oo";
+import "core/render/pane_widgets.oo";
+import "core/render/theme_sync.oo";
+import "core/render/ui/elevation.oo";
+
+fn table_is_num(s: String) -> Bool {
+    let t: String = str_trim(s);
+    let n: Int = bytes_len(t);
+    if n == 0 { return false; }
+    let mut i: Int = 0;
+    while i < n {
+        let ch: Int = byte_at(t, i);
+        let ok: Bool = (ch >= 48 && ch <= 57) || ch == 46 || ch == 37 || ch == 45;
+        if !ok { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
+fn table_num_cols(rows: &List[String], ncols: Int) -> List[Int] {
+    let mut out: List[Int] = list_new();
+    let mut ci: Int = 0;
+    while ci < ncols {
+        let mut all: Bool = list_len(rows) > 1;
+        let mut ri: Int = 1;
+        while ri < list_len(rows) {
+            let cols: List[String] = str_split(list_get(rows, ri), ",");
+            if ci >= list_len(&cols) || !table_is_num(list_get(&cols, ci)) { all = false; }
+            ri = ri + 1;
+        }
+        out = list_push(out, if all { 1 } else { 0 });
+        ci = ci + 1;
+    }
+    return out;
+}
+
+fn table_col_widths(c: &mut FrameCanvas, rows: &List[String], ncols: Int, avail_w: Int) -> List[Int] {
+    let mut needs: List[Int] = list_new();
+    let mut ci: Int = 0;
+    while ci < ncols {
+        needs = list_push(needs, 28);
+        ci = ci + 1;
+    }
+    let mut ri: Int = 0;
+    while ri < list_len(rows) {
+        let cols: List[String] = str_split(list_get(rows, ri), ",");
+        ci = 0;
+        while ci < list_len(&cols) && ci < ncols {
+            let role: Int = if ri == 0 { 8 } else { 1 };
+            let tw: Int = fc_text_w(c, str_trim(list_get(&cols, ci)), role) + 24;
+            let l: Int = if tw > 240 { 240 } else { tw };
+            if l > list_get(&needs, ci) { needs = list_set(needs, ci, l); }
+            ci = ci + 1;
+        }
+        ri = ri + 1;
+    }
+    let mut total_need: Int = 0;
+    ci = 0;
+    while ci < ncols {
+        total_need = total_need + list_get(&needs, ci);
+        ci = ci + 1;
+    }
+    let mut widths: List[Int] = list_new();
+    let mut used: Int = 0;
+    ci = 0;
+    while ci < ncols {
+        let w: Int = if total_need > 0 { (list_get(&needs, ci) * avail_w) / total_need } else { avail_w / ncols };
+        let cw: Int = if ci == ncols - 1 { avail_w - used } else if w < 28 { 28 } else { w };
+        widths = list_push(widths, cw);
+        used = used + cw;
+        ci = ci + 1;
+    }
+    return widths;
+}
+
+// Thin 4px overlay scrollbar: no track, rounded thumb sized by visible/total.
+pub fn pw_scrollbar(c: &mut FrameCanvas, pal: FramePalette, x: Int, y: Int, h: Int, total: Int, visible: Int, offset: Int) {
+    if total <= visible || visible <= 0 || h < 24 { return; }
+    let th0: Int = (h * visible) / total;
+    let th: Int = if th0 < 24 { 24 } else { th0 };
+    let span: Int = h - th;
+    let maxoff: Int = total - visible;
+    let ty: Int = y + (if maxoff > 0 { (span * offset) / maxoff } else { 0 });
+    fc_sdf_rrect_fill(c, x, ty, 4, th, 2, fc_mix(pal_card(pal), pal.fg, 28));
+}
+
+pub fn paint_table_pane(c: &mut FrameCanvas, pal: FramePalette, r: UiRect, p: FramePane) {
+    let rows: List[String] = str_split(p.source, ";");
+    if list_len(&rows) == 0 { return; }
+    let ncols: Int = list_len(str_split(list_get(&rows, 0), ","));
+    if ncols <= 0 { return; }
+    let cont: UiRect = pw_content(r);
+    if cont.w < 40 { return; }
+    let widths: List[Int] = table_col_widths(c, &rows, ncols, cont.w);
+    let nums: List[Int] = table_num_cols(&rows, ncols);
+    let rh: Int = if p.props == "compact" { 26 } else if p.props == "touch" { 40 } else { 30 };
+    let vis_rows: Int = if cont.h > 0 { cont.h / rh } else { 0 };
+    let total: Int = list_len(&rows);
+    let sb: Int = if total > vis_rows { 8 } else { 0 };
+    let mut i: Int = 0;
+    while i < total {
+        let ry: Int = cont.y + i * rh;
+        if ry + rh > cont.y + cont.h { break; }
+        let is_head: Bool = i == 0;
+        if is_head {
+            fc_sdf_rrect_fill(c, cont.x, ry, cont.w - sb, rh, 6, pal_elev(pal));
+        } else if (i % 2) == 0 {
+            fc_sdf_rrect_fill(c, cont.x, ry, cont.w - sb, rh, 6, pal_stripe(pal));
+        }
+        let cols: List[String] = str_split(list_get(&rows, i), ",");
+        let mut cx: Int = cont.x;
+        let mut ci: Int = 0;
+        while ci < list_len(&cols) && ci < ncols {
+            let cw: Int = list_get(&widths, ci);
+            let role: Int = if is_head { 8 } else { 1 };
+            let col: Int = if is_head { pal.accent } else if ci == 0 { pal.fg } else { fc_mix(pal.fg, pal.bg, 14) };
+            let txt: String = str_trim(list_get(&cols, ci));
+            let tw: Int = if cw > 20 { cw - 20 } else { 0 };
+            let ty: Int = fc_text_center_y(c, role, ry, rh);
+            if list_get(&nums, ci) == 1 {
+                fc_draw_text_right(c, cx + cw - 10 - (if ci == ncols - 1 { sb } else { 0 }), ty, tw, txt, col, role);
+            } else {
+                fc_draw_text_ellip(c, cx + 10, ty, tw, txt, col, role);
+            }
+            cx = cx + cw;
+            ci = ci + 1;
+        }
+        i = i + 1;
+    }
+    pw_scrollbar(c, pal, cont.x + cont.w - 4, cont.y + rh, cont.h - rh, total - 1, vis_rows - 1, 0);
+}

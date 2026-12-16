@@ -75,3 +75,4 @@ pub fn frame_palette_resolve(fr: &FsReadCap, env: &EnvCap, req_theme: String) ->
         Err(_) => frame_palette_from_theme(ui_app_prefs_load(fr, env).theme)
     };
 }
+

@@ -12,6 +12,7 @@ import "core/schema/frame_doc.oo";
 import "core/calc/eval.oo";
 import "core/render/text_box.oo";
 import "core/render/theme_sync.oo";
+import "core/render/ui/elevation.oo";
 import "core/render/gfx2d.oo";
 import "core/render/gfx3d_raster.oo";
 
@@ -105,10 +106,10 @@ pub fn oo3d_render_pane_fb(fr: &FsReadCap, pal: FramePalette, p: FramePane, vw: 
 }
 
 pub fn paint_3d_pane(fr: &FsReadCap, c: &mut FrameCanvas, pal: FramePalette, r: UiRect, p: FramePane) {
-    let ox: Int = r.x + 12;
-    let oy: Int = r.y + 32;
-    let iw: Int = if r.w > 24 { r.w - 24 } else { 8 };
-    let ih: Int = if r.h > 44 { r.h - 44 } else { 8 };
+    let ox: Int = r.x + 14;
+    let oy: Int = r.y + 44;
+    let iw: Int = if r.w > 28 { r.w - 28 } else { 8 };
+    let ih: Int = if r.h > 58 { r.h - 58 } else { 8 };
     let fb: Fb3D = oo3d_render_pane_fb(fr, pal, p, iw, ih);
     let mut yy: Int = 0;
     while yy < fb.h && yy < ih {
@@ -119,6 +120,6 @@ pub fn paint_3d_pane(fr: &FsReadCap, c: &mut FrameCanvas, pal: FramePalette, r: 
         }
         yy = yy + 1;
     }
-    fc_sdf_rrect_stroke(c, ox, oy, iw, ih, 8, pal.border);
-    fc_draw_text_ellip(c, ox + 8, oy + 8, iw - 16, "3D Q16.16: " + p.source, pal.fg, 1);
+    fc_sdf_rrect_stroke(c, ox, oy, iw, ih, 8, pal_hair(pal));
+    fc_draw_text_ellip(c, ox + 10, oy + 10, iw - 20, "3D Q16.16: " + p.source, pal.fg, 3);
 }

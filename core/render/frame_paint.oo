@@ -1,6 +1,6 @@
 // # ooda-frame GNOME HIG Compositor & 2D/3D Theme-Aware Pane Renderer
 //
-// Logline: Paints the 46px GNOME HIG HeaderBar, 12px rounded pane cards, 8px buttons, 999px pills, and 2D/3D viewports.
+// Logline: Paints the 48px HeaderBar, 12px recessed pane cards, elevated pill buttons, subtle capability pills, and 2D/3D viewports with TrueType text.
 // Setup: Imports layout.oo, theme_sync.oo, text_box.oo, img_dec.oo, gfx2d_pane.oo, and gfx3d_pane.oo.
 // Beats:
 //   1. Render 46px HeaderBar with centered title, 999px Trust Pills, and 26px footer with 1px hairlines.
@@ -12,104 +12,69 @@ import "core/calc/eval.oo";
 import "core/render/text_box.oo";
 import "core/render/layout.oo";
 import "core/render/theme_sync.oo";
+import "core/render/ui/elevation.oo";
 import "core/render/img_dec.oo";
 import "core/render/gfx2d_pane.oo";
 import "core/render/gfx3d_pane.oo";
 import "core/render/pane_widgets.oo";
+import "core/render/ui/table_pane.oo";
 import "core/render/media_pane.oo";
+import "core/render/ui/pane_views.oo";
+
+fn paint_cap_pills(c: &mut FrameCanvas, pal: FramePalette, right: Int, hh: Int, left_limit: Int, caps: String) {
+    let toks: List[String] = str_split(caps, ",");
+    let mut x: Int = right;
+    let mut i: Int = list_len(&toks);
+    while i > 0 {
+        i = i - 1;
+        let t: String = str_trim(list_get(&toks, i));
+        if t != "" {
+            let pw: Int = fc_text_w(c, t, 7) + 20;
+            let ph: Int = 22;
+            if x - pw < left_limit { return; }
+            let py: Int = (hh - ph) / 2;
+            x = x - pw;
+            fc_sdf_rrect_fill(c, x, py, pw, ph, 11, pal_pill(pal));
+            fc_sdf_rrect_stroke(c, x, py, pw, ph, 11, pal_pill_edge(pal));
+            fc_draw_text(c, x + 10, fc_text_center_y(c, 7, py, ph), t, pal.accent, 7);
+            x = x - 6;
+        }
+    }
+}
 
 fn paint_header_bar(c: &mut FrameCanvas, pal: FramePalette, sk: FrameSkeleton, doc: FrameDoc) {
     let hh: Int = sk.header.h;
-    fc_fill_rect(c, sk.header.x, sk.header.y, sk.header.w, hh, pal.surface);
-    fc_fill_rect(c, 0, hh - 1, c.w, 1, pal.border);
-    let ty: Int = (hh - 7) / 2;
+    fc_fill_rect(c, sk.header.x, sk.header.y, sk.header.w, hh, pal_card(pal));
+    fc_fill_rect(c, 0, hh - 1, c.w, 1, pal_hair(pal));
+    let ty: Int = fc_text_center_y(c, 5, 0, hh - 1);
     let avail: Int = if c.w > 32 { c.w - 32 } else { c.w };
-    let tw: Int = chars_len(doc.title) * 6;
+    let tw: Int = fc_text_w(c, doc.title, 5);
     let tx: Int = if tw < avail { (c.w - tw) / 2 } else { 16 };
-    fc_draw_text_ellip(c, if tx < 16 { 16 } else { tx }, ty, avail, doc.title, pal.fg, 1);
+    let tx2: Int = if tx < 16 { 16 } else { tx };
+    fc_draw_text_ellip(c, tx2, ty, avail, doc.title, pal.fg, 5);
+    if c.w >= 640 { paint_cap_pills(c, pal, c.w - 16, hh - 1, tx2 + tw + 16, doc.caps); }
 }
 
 fn paint_pane_box(c: &mut FrameCanvas, pal: FramePalette, r: UiRect, title: String, focused: Bool) {
     fc_set_clip(c, r.x, r.y, r.w, r.h);
-    fc_sdf_rrect_fill(c, r.x, r.y, r.w, r.h, 12, pal.surface);
-    fc_sdf_rrect_stroke(c, r.x, r.y, r.w, r.h, 12, if focused { pal.accent } else { pal.border });
-    fc_fill_rect(c, r.x + 12, r.y + 24, if r.w > 24 { r.w - 24 } else { 0 }, 1, pal.border);
-    let tx: Int = if focused { r.x + 22 } else { r.x + 12 };
-    if focused { fc_sdf_rrect_fill(c, r.x + 12, r.y + 10, 5, 5, 999, pal.accent); }
-    fc_draw_text_ellip(c, tx, r.y + 9, if r.w > 34 { r.w - 34 } else { 0 }, title, pal.accent, 1);
-    fc_set_clip(c, r.x + 2, r.y + 26, if r.w > 4 { r.w - 4 } else { 0 }, if r.h > 28 { r.h - 28 } else { 0 });
-}
-
-fn paint_calc_pane(c: &mut FrameCanvas, pal: FramePalette, r: UiRect, p: FramePane) {
-    let expr: String = "EXPR: " + p.source;
-    let wrapped: Bool = chars_len(expr) * 6 > r.w - 24;
-    fc_draw_text_wrap(c, r.x + 12, r.y + 32, r.w - 24, 22, expr, pal.fg, 1);
-    let val_y: Int = if wrapped { r.y + 56 } else { r.y + 50 };
-    let res: Result[Int, String] = frame_calc_eval(p.source);
-    if res.is_ok() {
-        let v: Int = match res { Ok(n) => n, Err(_) => 0 };
-        fc_draw_text_ellip(c, r.x + 12, val_y, r.w - 24, "= " + v.to_string(), pal.accent, 2);
-        if r.h >= 100 { fc_draw_text_ellip(c, r.x + 12, val_y + 24, r.w - 24, "HEX: " + frame_to_hex(v), pal.fg, 1); }
-    } else {
-        fc_draw_text_ellip(c, r.x + 12, val_y, r.w - 24, "ERR", pal.err, 2);
-    }
-}
-
-fn paint_chart_img_other(fr: &FsReadCap, env: &EnvCap, c: &mut FrameCanvas, pal: FramePalette, r: UiRect, p: FramePane) {
-    if p.kind == "chart" {
-        let pts: List[String] = str_split(p.source, ",");
-        let n: Int = list_len(pts);
-        if n == 0 { return; }
-        let bw: Int = (r.w - 24) / n;
-        let max_h: Int = if r.h > 48 { r.h - 48 } else { 10 };
-        let mut i: Int = 0;
-        while i < n {
-            let v0: Int = match frame_calc_eval(str_trim(list_get(pts, i))) { Ok(v) => v, Err(_) => 10 };
-            let v: Int = if v0 < 2 { 2 } else if v0 > 100 { 100 } else { v0 };
-            let bh: Int = (v * max_h) / 100;
-            fc_sdf_rrect_fill(c, r.x + 12 + i * bw, r.y + r.h - 12 - bh, if bw > 4 { bw - 3 } else { bw }, bh, 4, pal.accent);
-            i = i + 1;
-        }
-        return;
-    }
-    if p.kind == "image" {
-        let apath: String = resolve_asset_path(fr, env, p.source);
-        let raw: String = if apath != "" && path_exists(fr, apath) {
-            match read_file(fr, apath) { Ok(s) => s, Err(_) => "" }
-        } else { "" };
-        if raw != "" {
-            let dec: Result[PngImage, String] = frame_img_decode(raw);
-            if dec.is_ok() {
-                let img: PngImage = match dec { Ok(d) => d, Err(_) => png_image_empty() };
-                frame_img_blit_contain(c, &img, r.x + 12, r.y + 32, r.w - 24, r.h - 44);
-                return;
-            }
-        }
-        fc_draw_text_wrap(c, r.x + 12, r.y + 32, r.w - 24, r.h - 44, "IMAGE: " + p.source, pal.fg, 1);
-        return;
-    }
-    if p.kind == "2d" {
-        paint_2d_pane(c, pal, r, p);
-        return;
-    }
-    if p.kind == "3d" || p.kind == "gpu" {
-        paint_3d_pane(fr, c, pal, r, p);
-        return;
-    }
-    if p.kind == "audio" {
-        paint_audio_pane(c, pal, r, p);
-        return;
-    }
-    if p.kind == "media" {
-        paint_media_pane(fr, env, c, pal, r, p);
-        return;
-    }
-    fc_draw_text_wrap(c, r.x + 12, r.y + 32, r.w - 24, r.h - 44, "> " + p.source, pal.fg, 1);
+    fc_sdf_rrect_fill(c, r.x, r.y, r.w, r.h, 12, pal_card(pal));
+    let edge: Int = if focused { fc_mix(pal_card(pal), pal.accent, 55) } else { fc_mix(pal.bg, pal.fg, 9) };
+    fc_sdf_rrect_stroke(c, r.x, r.y, r.w, r.h, 12, edge);
+    let dot: Int = if focused { 14 } else { 0 };
+    if focused { fc_sdf_rrect_fill(c, r.x + 14, r.y + 19, 6, 6, 3, pal.accent); }
+    let tw: Int = if r.w > 28 + dot { r.w - 28 - dot } else { 0 };
+    fc_draw_text_ellip(c, r.x + 14 + dot, fc_text_center_y(c, 4, r.y, 44), tw, title, pal.fg, 4);
+    let rule_w: Int = if r.w > 28 { r.w - 28 } else { 0 };
+    fc_fill_rect(c, r.x + 14, r.y + 43, rule_w, 1, fc_mix(pal_card(pal), pal.fg, 8));
+    let cw: Int = if r.w > 2 { r.w - 2 } else { 0 };
+    let ch: Int = if r.h > 45 { r.h - 45 } else { 0 };
+    fc_set_clip(c, r.x + 1, r.y + 44, cw, ch);
 }
 
 pub fn frame_paint_doc(fr: &FsReadCap, env: &EnvCap, doc: FrameDoc, w: Int, h: Int) -> FrameCanvas {
     let pal: FramePalette = frame_palette_resolve(fr, env, doc.theme);
     let mut c: FrameCanvas = fc_new(w, h, pal.bg);
+    fc_load_fonts(&mut c, fr, env);
     let sk: FrameSkeleton = frame_skeleton_rects(c.w, c.h, false);
     paint_header_bar(&mut c, pal, sk, doc);
     let rects: List[UiRect] = frame_layout_panes(sk.body, doc.layout, list_len(doc.panes));
@@ -126,10 +91,11 @@ pub fn frame_paint_doc(fr: &FsReadCap, env: &EnvCap, doc: FrameDoc, w: Int, h: I
     }
     fc_set_clip(&mut c, 0, 0, c.w, c.h);
     if sk.footer.h > 0 {
-        fc_fill_rect(&mut c, sk.footer.x, sk.footer.y, sk.footer.w, sk.footer.h, pal.surface);
-        fc_fill_rect(&mut c, 0, sk.footer.y, c.w, 1, pal.border);
-        fc_draw_text_ellip(&mut c, 12, sk.footer.y + 9, c.w - 24,
-            "[Ctrl+M] Morph  [Ctrl+P] Pin  [Tab] Focus  [Esc] Close  |  theme: " + pal.name, pal.muted, 1);
+        fc_fill_rect(&mut c, sk.footer.x, sk.footer.y, sk.footer.w, sk.footer.h, pal_card(pal));
+        fc_fill_rect(&mut c, 0, sk.footer.y, c.w, 1, pal_hair(pal));
+        let fy: Int = fc_text_center_y(&c, 3, sk.footer.y, sk.footer.h);
+        fc_draw_text_ellip(&mut c, 16, fy, c.w - 32,
+            "[Ctrl+M] Morph  [Ctrl+P] Pin  [Tab] Focus  [Esc] Close  |  theme: " + pal.name, pal_dim(pal), 3);
     }
     return c;
 }

@@ -1,0 +1,74 @@
+// # ooda-frame Antialiased Text Painter
+//
+// Logline: Paints TrueType glyph coverage with gamma-aware alpha blending onto FrameCanvas, 5x7 bitmap only without a .ttf.
+// Setup: Imports tt_font.oo roles and canvas.oo fc_blend (gamma 2.0 linear-light mix).
+// Beats:
+//   1. Blit each glyph coverage row through fc_blend, honouring the canvas clip rect.
+//   2. Advance the pen by proportional logical glyph widths.
+//   3. Fall back to scaled 5x7 glyph bits when no font was loaded.
+
+import "core/render/ui/tt_metrics.oo";
+import "core/render/ui/color.oo";
+
+fn fc_draw_glyph(c: &mut FrameCanvas, role: Int, x: Int, y: Int, cp: Int, col: Int) -> Int {
+    let adv: Int = fc_glyph_w(c, role, cp);
+    if cp <= 32 { return adv; }
+    if x + adv < c.cx || x >= c.cx + c.cw { return adv; }
+    let pw: Int = fc_glyph_pw(c, role, cp);
+    let lh: Int = fc_text_lh(c, role);
+    let cov: List[Int] = fc_glyph_cov(c, role, cp);
+    if pw <= 0 || list_len(&cov) < pw * lh { return adv; }
+    let mut r: Int = 0;
+    while r < lh {
+        let yy: Int = y + r;
+        if yy >= c.cy && yy < c.cy + c.ch {
+            let mut k: Int = 0;
+            while k < pw {
+                let a: Int = list_get(&cov, r * pw + k);
+                if a > 0 { fc_blend(c, x + k, yy, col, a); }
+                k = k + 1;
+            }
+        }
+        r = r + 1;
+    }
+    return adv;
+}
+
+pub fn fc_draw_text(c: &mut FrameCanvas, x: Int, y: Int, txt: String, col: Int, role: Int) {
+    if c.tt {
+        let n: Int = bytes_len(txt);
+        let mut pen: Int = x;
+        let mut i: Int = 0;
+        while i < n {
+            if pen >= c.cx + c.cw { return; }
+            let st: Int = fc_utf8_step(txt, i);
+            pen = pen + fc_draw_glyph(c, role, pen, y, st >> 32, col);
+            i = st & 2147483647;
+        }
+        return;
+    }
+    let sc: Int = if role == 2 || role == 5 { 2 } else { 1 };
+    let ty: Int = y + (10 * sc - 7 * sc) / 2;
+    let n: Int = bytes_len(txt);
+    let mut ci: Int = 0;
+    while ci < n {
+        let ch: Int = byte_at(txt, ci);
+        let g: Int = font5x7_glyph_bits(ch);
+        let gx: Int = x + ci * (6 * sc);
+        if gx >= c.cx + c.cw { return; }
+        let mut col_i: Int = 0;
+        while col_i < 5 {
+            let cmask: Int = (g >> (col_i * 8)) & 127;
+            let mut r: Int = 0;
+            while r < 7 {
+                if ((cmask >> r) & 1) != 0 {
+                    fc_fill_rect(c, gx + col_i * sc, ty + r * sc, sc, sc, col);
+                }
+                r = r + 1;
+            }
+            col_i = col_i + 1;
+        }
+        ci = ci + 1;
+    }
+}
+

@@ -1,0 +1,111 @@
+// # ooda-frame Calc, Chart, Image & Terminal Pane Views
+//
+// Logline: Paints calc result cards, gridded bar charts, contained images, and mono terminal panes inside the 14px content box.
+// Setup: Imports the same render helpers as frame_paint.oo; text uses TrueType roles (mono 13 / bold 17 value).
+// Beats:
+//   1. Calc: EXPRESSION label, mono expression, 17px bold result and HEX line.
+//   2. Chart: hairline grid with rounded accent-tinted bars.
+//   3. Image / 2d / 3d / audio / media dispatch, falling back to a recessed mono terminal well.
+
+import "core/schema/frame_doc.oo";
+import "core/calc/eval.oo";
+import "core/render/text_box.oo";
+import "core/render/layout.oo";
+import "core/render/theme_sync.oo";
+import "core/render/ui/elevation.oo";
+import "core/render/img_dec.oo";
+import "core/render/gfx2d_pane.oo";
+import "core/render/gfx3d_pane.oo";
+import "core/render/pane_widgets.oo";
+import "core/render/ui/table_pane.oo";
+import "core/render/media_pane.oo";
+
+pub fn paint_calc_pane(c: &mut FrameCanvas, pal: FramePalette, r: UiRect, p: FramePane) {
+    let cont: UiRect = pw_content(r);
+    fc_draw_text(c, cont.x, cont.y, "EXPRESSION", pal_dim(pal), 3);
+    let ey: Int = cont.y + fc_text_lh(c, 3) + 4;
+    let wrapped: Bool = fc_text_w(c, p.source, 6) > cont.w;
+    let lh6: Int = fc_text_lh(c, 6) + 2;
+    fc_draw_text_wrap(c, cont.x, ey, cont.w, lh6 * 2, p.source, pal.fg, 6);
+    let val_y: Int = ey + (if wrapped { lh6 * 2 } else { lh6 }) + 10;
+    let res: Result[Int, String] = frame_calc_eval(p.source);
+    if res.is_ok() {
+        let v: Int = match res { Ok(n) => n, Err(_) => 0 };
+        fc_draw_text_ellip(c, cont.x, val_y, cont.w, "= " + v.to_string(), pal.accent, 2);
+        if r.h >= 130 {
+            let hy: Int = val_y + fc_text_lh(c, 2) + 6;
+            fc_draw_text_ellip(c, cont.x, hy, cont.w, "HEX  " + frame_to_hex(v), pal_dim(pal), 6);
+        }
+    } else {
+        fc_draw_text_ellip(c, cont.x, val_y, cont.w, "ERR", pal.err, 2);
+    }
+}
+
+pub fn paint_chart_pane(c: &mut FrameCanvas, pal: FramePalette, cont: UiRect, p: FramePane) {
+    let pts: List[String] = str_split(p.source, ",");
+    let n: Int = list_len(pts);
+    if n == 0 || cont.w < 24 || cont.h < 24 { return; }
+    let mut g: Int = 1;
+    while g < 4 {
+        fc_fill_rect(c, cont.x, cont.y + (cont.h * g) / 4, cont.w, 1, fc_mix(pal_card(pal), pal.fg, 7));
+        g = g + 1;
+    }
+    let bw: Int = cont.w / n;
+    let mut i: Int = 0;
+    while i < n {
+        let v0: Int = match frame_calc_eval(str_trim(list_get(pts, i))) { Ok(v) => v, Err(_) => 10 };
+        let v: Int = if v0 < 2 { 2 } else if v0 > 100 { 100 } else { v0 };
+        let bh: Int = (v * (cont.h - 4)) / 100;
+        let gapx: Int = if bw > 8 { 6 } else { 2 };
+        let rad: Int = if bw > 10 { 4 } else { 2 };
+        let col: Int = fc_mix(pal_card(pal), pal.accent, if i == n - 1 { 85 } else { 58 });
+        fc_sdf_rrect_fill(c, cont.x + i * bw + gapx / 2, cont.y + cont.h - bh, bw - gapx, bh, rad, col);
+        i = i + 1;
+    }
+    fc_fill_rect(c, cont.x, cont.y + cont.h, cont.w, 1, pal_hair(pal));
+}
+
+pub fn paint_chart_img_other(fr: &FsReadCap, env: &EnvCap, c: &mut FrameCanvas, pal: FramePalette, r: UiRect, p: FramePane) {
+    let cont: UiRect = pw_content(r);
+    if p.kind == "chart" {
+        paint_chart_pane(c, pal, cont, p);
+        return;
+    }
+    if p.kind == "image" {
+        let apath: String = resolve_asset_path(fr, env, p.source);
+        let raw: String = if apath != "" && path_exists(fr, apath) {
+            match read_file(fr, apath) { Ok(s) => s, Err(_) => "" }
+        } else { "" };
+        if raw != "" {
+            let dec: Result[PngImage, String] = frame_img_decode(raw);
+            if dec.is_ok() {
+                let img: PngImage = match dec { Ok(d) => d, Err(_) => png_image_empty() };
+                frame_img_blit_contain(c, &img, cont.x, cont.y, cont.w, cont.h);
+                return;
+            }
+        }
+        fc_sdf_rrect_fill(c, cont.x, cont.y, cont.w, cont.h, 8, pal_elev(pal));
+        fc_draw_text_wrap(c, cont.x + 12, cont.y + 12, cont.w - 24, cont.h - 24, "IMAGE: " + p.source, pal.fg, 1);
+        return;
+    }
+    if p.kind == "2d" {
+        paint_2d_pane(c, pal, r, p);
+        return;
+    }
+    if p.kind == "3d" || p.kind == "gpu" {
+        paint_3d_pane(fr, c, pal, r, p);
+        return;
+    }
+    if p.kind == "audio" {
+        paint_audio_pane(c, pal, r, p);
+        return;
+    }
+    if p.kind == "media" {
+        paint_media_pane(fr, env, c, pal, r, p);
+        return;
+    }
+    fc_sdf_rrect_fill(c, cont.x, cont.y, cont.w, cont.h, 8, pal_elev(pal));
+    fc_sdf_rrect_stroke(c, cont.x, cont.y, cont.w, cont.h, 8, pal_hair(pal));
+    fc_draw_text_wrap(c, cont.x + 12, cont.y + 10, cont.w - 24, cont.h - 20, "> " + p.source, pal.fg, 6);
+}
+

@@ -1,0 +1,85 @@
+// # ooda-frame TrueType Font Roles (BoydSans / Bold / Mono)
+//
+// Logline: Loads BoydSans-Regular/Bold and BoydMono via ooda-standard font atlas and maps type roles to 11/13/15/17px faces.
+// Setup: Imports canvas.oo (FrameCanvas font slots) plus ooda-standard sfnt/atlas; no fonts found => canvas.tt stays false (5x7 fallback).
+// Beats:
+//   1. Probe Boyd TTFs (user, ~/.openooda, OPENOODA_HOME, system fallbacks) and build per-role UiFont atlases.
+//   2. Map role -> glyph width, coverage bitmap, and line metrics.
+//   3. Measure UTF-8 strings in proportional pixels.
+
+import "core/render/canvas.oo";
+
+// ---- TrueType text (BoydSans/Bold/Mono) with 5x7 fallback ----
+// Roles: 1 body 13 | 2 value 17 bold | 3 small 11 | 4 pane header 15 bold | 5 title 17 bold
+//        6 mono 13 | 7 badge 11 bold | 8 table header 13 bold
+
+fn fc_load_bold(fr: &FsReadCap, env: &EnvCap, sans: SfntFont) -> SfntFont {
+    let home: String = env_get_or(env, "HOME", "");
+    let ooh: String = env_get_or(env, "OPENOODA_HOME", "");
+    let mut cand: List[String] = list_new();
+    if home != "" && !str_contains(home, "..") {
+        cand = list_push(cand, home + "/.local/share/fonts/boyd/BoydSans-Bold.ttf");
+        cand = list_push(cand, home + "/.openooda/share/fonts/boyd/BoydSans-Bold.ttf");
+    }
+    if ooh != "" && !str_contains(ooh, "..") { cand = list_push(cand, ooh + "/share/fonts/boyd/BoydSans-Bold.ttf"); }
+    let mut i: Int = 0;
+    while i < list_len(&cand) {
+        let raw: String = match fs_read_file(fr, list_get(&cand, i)) { Ok(v) => v, Err(_) => "" };
+        if raw != "" {
+            let f: SfntFont = sfnt_parse(raw);
+            if f.ok { return f; }
+        }
+        i = i + 1;
+    }
+    return sans;
+}
+
+pub fn fc_load_fonts(c: &mut FrameCanvas, fr: &FsReadCap, env: &EnvCap) {
+    let sans: SfntFont = ttf_load_ui_font(fr, env, false);
+    if !sans.ok {
+        c.tt = false;
+        return;
+    }
+    let mono0: SfntFont = ttf_load_ui_font(fr, env, true);
+    let mono: SfntFont = if mono0.ok { mono0 } else { sans };
+    let bold: SfntFont = fc_load_bold(fr, env, sans);
+    c.f_s13 = ui_font_new(sans, 13);
+    c.f_s11 = ui_font_new(sans, 11);
+    c.f_b11 = ui_font_new(bold, 11);
+    c.f_b13 = ui_font_new(bold, 13);
+    c.f_b15 = ui_font_new(bold, 15);
+    c.f_b17 = ui_font_new(bold, 17);
+    c.f_m13 = ui_font_new(mono, 13);
+    c.tt = true;
+}
+
+pub fn fc_glyph_w(c: &mut FrameCanvas, role: Int, cp: Int) -> Int {
+    if role == 2 || role == 5 { return ui_font_glyph_w(&mut c.f_b17, cp); }
+    if role == 3 { return ui_font_glyph_w(&mut c.f_s11, cp); }
+    if role == 4 { return ui_font_glyph_w(&mut c.f_b15, cp); }
+    if role == 6 { return ui_font_glyph_w(&mut c.f_m13, cp); }
+    if role == 7 { return ui_font_glyph_w(&mut c.f_b11, cp); }
+    if role == 8 { return ui_font_glyph_w(&mut c.f_b13, cp); }
+    return ui_font_glyph_w(&mut c.f_s13, cp);
+}
+
+pub fn fc_glyph_pw(c: &mut FrameCanvas, role: Int, cp: Int) -> Int {
+    if role == 2 || role == 5 { return ui_font_phys_w(&mut c.f_b17, cp); }
+    if role == 3 { return ui_font_phys_w(&mut c.f_s11, cp); }
+    if role == 4 { return ui_font_phys_w(&mut c.f_b15, cp); }
+    if role == 6 { return ui_font_phys_w(&mut c.f_m13, cp); }
+    if role == 7 { return ui_font_phys_w(&mut c.f_b11, cp); }
+    if role == 8 { return ui_font_phys_w(&mut c.f_b13, cp); }
+    return ui_font_phys_w(&mut c.f_s13, cp);
+}
+
+pub fn fc_glyph_cov(c: &mut FrameCanvas, role: Int, cp: Int) -> List[Int] {
+    if role == 2 || role == 5 { return ui_font_glyph_cov(&mut c.f_b17, cp); }
+    if role == 3 { return ui_font_glyph_cov(&mut c.f_s11, cp); }
+    if role == 4 { return ui_font_glyph_cov(&mut c.f_b15, cp); }
+    if role == 6 { return ui_font_glyph_cov(&mut c.f_m13, cp); }
+    if role == 7 { return ui_font_glyph_cov(&mut c.f_b11, cp); }
+    if role == 8 { return ui_font_glyph_cov(&mut c.f_b13, cp); }
+    return ui_font_glyph_cov(&mut c.f_s13, cp);
+}
+

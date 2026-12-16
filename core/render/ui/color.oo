@@ -1,0 +1,51 @@
+// # ooda-frame Gamma-Aware Color Mixing
+//
+// Logline: Mixes 0xRRGGBB colors and alpha-blends pixels in gamma-2.0 (sRGB-approximate) linear light.
+// Setup: Imports canvas.oo; integer-only sqrt keeps blending deterministic.
+// Beats:
+//   1. Integer sqrt and per-channel gamma mix.
+//   2. fc_mix blends two colors by percent.
+//   3. fc_blend composites coverage alpha onto a FrameCanvas pixel.
+
+import "core/render/canvas.oo";
+
+fn fc_isqrt255(v: Int) -> Int {
+    let mut lo: Int = 0;
+    let mut k: Int = 0;
+    while k < 8 {
+        let mid: Int = lo + (128 >> k);
+        if mid * mid <= v { lo = mid; }
+        k = k + 1;
+    }
+    return lo;
+}
+
+fn fc_mix_ch(a: Int, b: Int, t: Int, tmax: Int) -> Int {
+    return fc_isqrt255((a * a * (tmax - t) + b * b * t + tmax / 2) / tmax);
+}
+
+// Gamma-aware (gamma 2.0 ~ sRGB) mix of two 0xRRGGBB colors; pct in 0..100 is the weight of b.
+pub fn fc_mix(a: Int, b: Int, pct: Int) -> Int {
+    let t: Int = if pct < 0 { 0 } else if pct > 100 { 100 } else { pct };
+    let r: Int = fc_mix_ch((a >> 16) & 255, (b >> 16) & 255, t, 100);
+    let g: Int = fc_mix_ch((a >> 8) & 255, (b >> 8) & 255, t, 100);
+    let bl: Int = fc_mix_ch(a & 255, b & 255, t, 100);
+    return (r << 16) | (g << 8) | bl;
+}
+
+// Gamma-aware alpha blend of col over the canvas pixel; a in 0..255.
+pub fn fc_blend(c: &mut FrameCanvas, x: Int, y: Int, col: Int, a: Int) {
+    if a <= 0 { return; }
+    if x < c.cx || y < c.cy || x >= c.cx + c.cw || y >= c.cy + c.ch { return; }
+    let idx: Int = y * c.w + x;
+    if idx < 0 || idx >= list_len(&c.px) { return; }
+    if a >= 255 {
+        c.px = list_set(c.px, idx, col);
+        return;
+    }
+    let bg: Int = list_get(&c.px, idx);
+    let r: Int = fc_mix_ch((bg >> 16) & 255, (col >> 16) & 255, a, 255);
+    let g: Int = fc_mix_ch((bg >> 8) & 255, (col >> 8) & 255, a, 255);
+    let b: Int = fc_mix_ch(bg & 255, col & 255, a, 255);
+    c.px = list_set(c.px, idx, (r << 16) | (g << 8) | b);
+}

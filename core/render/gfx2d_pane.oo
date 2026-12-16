@@ -13,6 +13,7 @@ import "core/calc/eval.oo";
 import "core/render/canvas.oo";
 import "core/render/text_box.oo";
 import "core/render/theme_sync.oo";
+import "core/render/ui/elevation.oo";
 import "core/render/gfx2d.oo";
 import "core/render/gfx2d_shapes.oo";
 
@@ -85,10 +86,10 @@ fn gfx2d_exec_cmd(c: &mut FrameCanvas, pal: FramePalette, ox: Int, oy: Int, iw: 
 }
 
 pub fn paint_2d_pane(c: &mut FrameCanvas, pal: FramePalette, r: UiRect, p: FramePane) {
-    let ox: Int = r.x + 12;
-    let oy: Int = r.y + 32;
-    let iw: Int = if r.w > 24 { r.w - 24 } else { 8 };
-    let ih: Int = if r.h > 44 { r.h - 44 } else { 8 };
+    let ox: Int = r.x + 14;
+    let oy: Int = r.y + 44;
+    let iw: Int = if r.w > 28 { r.w - 28 } else { 8 };
+    let ih: Int = if r.h > 58 { r.h - 58 } else { 8 };
     fc_sdf_rrect_fill(c, ox, oy, iw, ih, 8, pal.bg);
     let cmds: List[String] = str_split(p.source, ";");
     let mut drawn: Int = 0;
@@ -108,9 +109,9 @@ pub fn paint_2d_pane(c: &mut FrameCanvas, pal: FramePalette, r: UiRect, p: Frame
         let bx: Int = ox + cr * 2 + 36;
         let bw: Int = ox + iw - bx - 12;
         if bw > 28 {
-            fc_sdf_rrect_fill(c, bx, oy + 14, bw, 22, 8, pal.surface);
-            fc_sdf_rrect_stroke(c, bx, oy + 14, bw, 22, 8, pal.accent);
-            fc_draw_text_ellip(c, bx + 8, oy + 21, bw - 16, "SDF 2D", pal.fg, 1);
+            fc_sdf_rrect_fill(c, bx, oy + 14, bw, 28, 14, pal_elev(pal));
+            fc_sdf_rrect_stroke(c, bx, oy + 14, bw, 28, 14, pal_hair(pal));
+            fc_draw_text_center(c, bx, fc_text_center_y(c, 7, oy + 14, 28), bw, "SDF 2D", pal.fg, 7);
             fc_draw_line(c, bx, cy + 10, bx + bw, cy - 6, pal.ok);
         }
     }

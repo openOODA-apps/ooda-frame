@@ -1,0 +1,73 @@
+// # ooda-frame TrueType Text Metrics
+//
+// Logline: Line boxes, centring, UTF-8 stepping and proportional string width per type role.
+// Setup: Imports tt_font.oo role dispatch; falls back to 5x7 metrics when canvas.tt is false.
+// Beats:
+//   1. Role to px size and line height.
+//   2. Centre a line inside a box.
+//   3. Measure UTF-8 strings.
+
+import "core/render/ui/tt_font.oo";
+
+pub fn fc_role_px(role: Int) -> Int {
+    if role == 2 || role == 5 { return 17; }
+    if role == 3 || role == 7 { return 11; }
+    if role == 4 { return 15; }
+    return 13;
+}
+
+// Line box height in px (TrueType metrics, or 10*scale for the 5x7 fallback).
+pub fn fc_text_lh(c: &FrameCanvas, role: Int) -> Int {
+    if !c.tt { return if role == 2 || role == 5 { 20 } else { 10 }; }
+    if role == 2 || role == 5 { return c.f_b17.line_h; }
+    if role == 3 { return c.f_s11.line_h; }
+    if role == 4 { return c.f_b15.line_h; }
+    if role == 6 { return c.f_m13.line_h; }
+    if role == 7 { return c.f_b11.line_h; }
+    if role == 8 { return c.f_b13.line_h; }
+    return c.f_s13.line_h;
+}
+
+// Visual cap height, used to centre a line in a box.
+pub fn fc_text_ch(c: &FrameCanvas, role: Int) -> Int {
+    if !c.tt { return if role == 2 || role == 5 { 14 } else { 7 }; }
+    return (fc_role_px(role) * 7 + 5) / 10;
+}
+
+// Top y so a line of this role is optically centred in a box [by, by+bh).
+pub fn fc_text_center_y(c: &FrameCanvas, role: Int, by: Int, bh: Int) -> Int {
+    return by + (bh - fc_text_lh(c, role)) / 2;
+}
+
+pub fn fc_utf8_step(s: String, i: Int) -> Int {
+    let n: Int = bytes_len(s);
+    if i < 0 || i >= n { return n; }
+    let b0: Int = byte_at(s, i);
+    if b0 < 128 { return (b0 << 32) | (i + 1); }
+    if b0 >= 192 && b0 < 224 && i + 1 < n {
+        return ((((b0 & 31) << 6) | (byte_at(s, i + 1) & 63)) << 32) | (i + 2);
+    }
+    if b0 >= 224 && b0 < 240 && i + 2 < n {
+        let cp: Int = ((b0 & 15) << 12) | ((byte_at(s, i + 1) & 63) << 6) | (byte_at(s, i + 2) & 63);
+        return (cp << 32) | (i + 3);
+    }
+    if b0 >= 240 && b0 < 248 && i + 3 < n {
+        let cp: Int = ((b0 & 7) << 18) | ((byte_at(s, i + 1) & 63) << 12)
+            | ((byte_at(s, i + 2) & 63) << 6) | (byte_at(s, i + 3) & 63);
+        return (cp << 32) | (i + 4);
+    }
+    return (63 << 32) | (i + 1);
+}
+
+pub fn fc_text_w(c: &mut FrameCanvas, txt: String, role: Int) -> Int {
+    if !c.tt { return chars_len(txt) * 6 * (if role == 2 || role == 5 { 2 } else { 1 }); }
+    let n: Int = bytes_len(txt);
+    let mut w: Int = 0;
+    let mut i: Int = 0;
+    while i < n {
+        let st: Int = fc_utf8_step(txt, i);
+        w = w + fc_glyph_w(c, role, st >> 32);
+        i = st & 2147483647;
+    }
+    return w;
+}

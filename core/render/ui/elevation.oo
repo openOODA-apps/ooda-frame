@@ -1,0 +1,19 @@
+// # ooda-frame 3-Tier OKLCH Surface Elevation Helpers
+//
+// Logline: Derives recessed card, elevated pill/input, hairline border, and stripe colors from FramePalette.
+// Setup: Imports theme_sync.oo and color.oo; lightness-only gamma-aware mixes preserve theme hue and chroma.
+// Beats:
+//   1. Tier 1 (pal_card) and Tier 2 (pal_elev) surfaces plus 1px hairline border (pal_hair).
+//   2. Subtle table striping (pal_stripe) and muted label tone (pal_dim).
+//   3. Subtle capability pill fill (pal_pill) and border (pal_pill_edge).
+
+import "core/render/theme_sync.oo";
+import "core/render/ui/color.oo";
+
+pub fn pal_card(pal: FramePalette) -> Int { return fc_mix(pal.bg, pal.fg, 5); }
+pub fn pal_elev(pal: FramePalette) -> Int { return fc_mix(pal.bg, pal.fg, 11); }
+pub fn pal_hair(pal: FramePalette) -> Int { return fc_mix(pal.bg, pal.fg, 16); }
+pub fn pal_stripe(pal: FramePalette) -> Int { return fc_mix(pal_card(pal), pal.fg, 4); }
+pub fn pal_dim(pal: FramePalette) -> Int { return fc_mix(pal.bg, pal.fg, 62); }
+pub fn pal_pill(pal: FramePalette) -> Int { return fc_mix(pal_card(pal), pal.accent, 16); }
+pub fn pal_pill_edge(pal: FramePalette) -> Int { return fc_mix(pal_card(pal), pal.accent, 30); }
