@@ -114,7 +114,7 @@ fn fr_cli_guard(args: List[String]) -> Int {
     return 2;
 }
 
-pub fn main(_fr: &FsReadCap, _rn: &RandCap, args: List[String]) -> Int {
+pub fn main(_fr: &FsReadCap, args: List[String]) -> Int {
     let cli_rc: Int = fr_cli_guard(args);
     if cli_rc >= 0 { return cli_rc; }
     let cw: Int = ooda_sys_vmo_map(8, 0, 0, CW_VMO_SZ, 3);
