@@ -8,6 +8,8 @@
 //   3. Provide zero-alloc substring search and glyph rendering from VMO slots.
 
 import "ooda-standard/core/app/ui/native/surf.oo";
+import "ooda-standard/core/encoding/hex.oo";
+import "ooda-standard/sec/asymmetric/ecc/ed25519/ed25519.oo";
 import "core/native/text.oo";
 
 pub const ST_SW_FILT: Int = 2208;
@@ -165,11 +167,29 @@ pub fn fr_sw_draw_name(s: UiNSurf, lpos: Int, lsz: Int, xy: Int, st: Int, idx: I
 pub fn fr_sw_seed_from_fs(fr: &FsReadCap, st: Int) -> Int {
     let idx_p: String = "/config/catalog/index";
     let sig_p: String = "/config/catalog/index.sig";
-    if !path_exists(fr, idx_p) || !path_exists(fr, sig_p) {
+    let pub_p: String = "/config/catalog/index.pub";
+    if !path_exists(fr, idx_p) || !path_exists(fr, sig_p) || !path_exists(fr, pub_p) {
         fr_sw_clear(st);
         return 0;
     }
     let raw: String = match read_file(fr, idx_p) { Ok(s) => s, Err(_) => "" };
-    let sig: String = match read_file(fr, sig_p) { Ok(s) => s, Err(_) => "" };
-    return fr_sw_load_catalog(st, raw, bytes_len(sig) >= 64);
+    let sig: String = str_trim(match read_file(fr, sig_p) { Ok(s) => s, Err(_) => "" });
+    let pk: String = str_trim(match read_file(fr, pub_p) { Ok(s) => s, Err(_) => "" });
+    if chars_len(pk) != 64 || !hex_is_valid(pk) || chars_len(sig) != 128 || !hex_is_valid(sig) {
+        fr_sw_clear(st);
+        return 0;
+    }
+    let mut bs: List[Int] = bytes_new();
+    let mut i: Int = 0;
+    let n: Int = bytes_len(raw);
+    while i < n {
+        let b: Int = byte_at(raw, i);
+        let hi: Int = (b / 16) % 16;
+        let lo: Int = b % 16;
+        bs = bytes_push(bs, if hi < 10 { 48 + hi } else { 87 + hi });
+        bs = bytes_push(bs, if lo < 10 { 48 + lo } else { 87 + lo });
+        i = i + 1;
+    }
+    let sig_ok: Bool = ed25519_verify_hex(str_to_lowercase(pk), bytes_to_str(bs), str_to_lowercase(sig));
+    return fr_sw_load_catalog(st, raw, sig_ok);
 }
