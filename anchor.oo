@@ -8,11 +8,12 @@
 //   3. Preserve clean separation between core/native/ VMO runtime and CLI/host surfaces.
 
 import "core/anchor.oo";
+import "core/version.oo";
 
 pub fn ooda_frame_pkg_version() -> String {
-    return "0.10.4";
+    return ooda_frame_version();
 }
 
 pub fn ooda_frame_pkg_name() -> String {
-    return "ooda-frame";
+    return ooda_frame_name();
 }

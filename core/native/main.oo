@@ -11,6 +11,7 @@ import "ooda-standard/core/app/ui/native/proto.oo";
 import "ooda-standard/core/app/ui/native/abi.oo";
 import "ooda-standard/core/app/ui/native/anim.oo";
 import "core/native/proto.oo";
+import "core/version.oo";
 import "core/native/fx.oo";
 import "core/native/input.oo";
 import "core/native/view.oo";
@@ -102,11 +103,11 @@ fn fr_cli_guard(args: List[String]) -> Int {
     if list_len(args) == 0 { return 0 - 1; }
     let a0: String = list_get(args, 0);
     if a0 == "--version" || a0 == "-V" {
-        println("ooda-frame v0.10.4");
+        println("ooda-frame v" + ooda_frame_version());
         return 0;
     }
     if a0 == "--help" || a0 == "-h" || a0 == "help" {
-        println("ooda-frame v0.10.4 — pure-native CW_* VMO viewport client");
+        println("ooda-frame v" + ooda_frame_version() + " — pure-native CW_* VMO viewport client");
         println("usage: ooda-frame-native [--version|--help]");
         return 0;
     }

@@ -1,13 +1,14 @@
 // # ooda-frame CLI Verb Dispatcher
 //
 // Logline: Dispatches run, render, morph, eval, conv, stats, pin, unpin, pins, about, and version verbs.
-// Setup: Shared by cli/main.oo (Linux/OpenOODA) and cli/main_win32.oo (Windows) without duplicate main.
+// Setup: Shared by cli/main.oo across Linux, OpenOODA, and Windows targets without duplicate main.
 // Beats:
 //   1. Parse global flags (--help, --version, about [--json|--card]) and load/validate .oot Frame definitions.
 //   2. Execute run, render (PPM), morph, eval (calc), and pin store commands.
 //   3. Refuse unknown subcommands, invalid flags, and bad paths cleanly.
 
 import "cli/about.oo";
+import "core/version.oo";
 import "cli/cmds.oo";
 import "core/schema/frame_doc.oo";
 import "core/morph/ai_morph.oo";
@@ -16,7 +17,7 @@ import "core/calc/extras.oo";
 import "core/pin/store.oo";
 
 fn cli_usage() {
-    println("ooda-frame v0.10.4 — AI-morphed universal native viewport");
+    println("ooda-frame v" + ooda_frame_version() + " — AI-morphed universal native viewport");
     println("usage: ooda-frame run|render|morph|eval|conv|stats|pin|unpin|pins|about [args]");
     println("  run <file.oot> [--size WxH] [--tui] | render <file.oot> -o <out.ppm>");
     println("  morph <file.oot> <prompt>           | eval <expr> | conv <n> <u> <u> | stats <csv>");
@@ -150,7 +151,7 @@ pub fn frame_cli_dispatch(fs: &FsCap, fr: &FsReadCap, fw: &FsWriteCap, proc: &Pr
     }
     let sub: String = list_get(args, 0);
     if sub == "--version" || sub == "version" {
-        println("ooda-frame v0.10.4");
+        println("ooda-frame v" + ooda_frame_version());
         return Ok(0);
     }
     if sub == "about" { return Ok(frame_about_run(args)); }

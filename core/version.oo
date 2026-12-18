@@ -1,0 +1,16 @@
+// # ooda-frame Package Version SSOT
+//
+// Logline: Provides the single source of truth for the ooda-frame semantic version string.
+// Setup: Pure capability-free leaf module; safe for both CLI/host and --forbid-recursion native builds.
+// Beats:
+//   1. Return canonical ooda-frame package version string for CLI, about/OOCARD1, and native entrypoints.
+//   2. Keep version constant isolated from heavy core/anchor.oo imports so native targets stay minimal.
+//   3. Comply with Power-of-2 Shape Law (16..256 lines, <= 8 functions).
+
+pub fn ooda_frame_version() -> String {
+    return "0.10.4";
+}
+
+pub fn ooda_frame_name() -> String {
+    return "ooda-frame";
+}
