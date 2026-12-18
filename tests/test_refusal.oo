@@ -28,6 +28,22 @@ fn ok(cond: Bool, label: String) -> Int {
     return 0;
 }
 
+fn check_deep_eval() -> Int {
+    let mut deep_l: String = "";
+    let mut deep_r: String = "";
+    let mut di: Int = 0;
+    while di < 5000 {
+        deep_l = deep_l + "(";
+        deep_r = deep_r + ")";
+        di = di + 1;
+    }
+    let deep_expr: String = deep_l + "1" + deep_r;
+    let deep_res: Result[Int, String] = frame_calc_eval(deep_expr);
+    let deep_err: String = match deep_res { Ok(_) => "", Err(e) => e };
+    return ok(deep_res.is_err() && str_contains(deep_err, "depth"),
+        "5000 nested parens fail closed cleanly (no stack overflow)");
+}
+
 pub fn main(fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap, env: &EnvCap, _args: List[String]) -> Result[Int, String] {
     let mut n: Int = 0;
     let _no_f: Bool = !path_exists(fr, "/nonexistent-ooda-frame-check");
@@ -75,7 +91,8 @@ pub fn main(fr: &FsReadCap, fw: &FsWriteCap, proc: &ProcessCap, env: &EnvCap, _a
     let bad_sw_v: Bool = !live_software_verify_json("{\"sig\":\"tampered\",\"status\":\"pass\"}") &&
         !live_software_verify_json("");
     n = n + ok(bad_sw_v, "unverified or empty software store backend output refused");
-    println("PASS: " + n.to_string() + "/13 assertions");
-    if n == 13 { return Ok(0); }
+    n = n + check_deep_eval();
+    println("PASS: " + n.to_string() + "/14 assertions");
+    if n == 14 { return Ok(0); }
     return Err("refusal suite failed");
 }

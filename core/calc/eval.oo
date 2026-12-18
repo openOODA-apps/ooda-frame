@@ -60,11 +60,12 @@ fn eval_parse_num(s: String, pos: Int) -> List[Int] {
     return [1, v, i];
 }
 
-fn eval_factor(s: String, pos: Int) -> List[Int] {
+fn eval_factor(s: String, pos: Int, depth: Int) -> List[Int] {
+    if depth > 128 { return [0, 1, 0]; }
     let i: Int = eval_skip_ws(s, pos);
     let n: Int = bytes_len(s);
     if i < n && byte_at(s, i) == 40 {
-        let inner: List[Int] = eval_expr_at(s, i + 1);
+        let inner: List[Int] = eval_expr_at(s, i + 1, depth + 1);
         if list_get(inner, 0) == 0 { return inner; }
         let j: Int = eval_skip_ws(s, list_get(inner, 2));
         if j >= n || byte_at(s, j) != 41 { return [0, 0, 0]; }
@@ -73,15 +74,16 @@ fn eval_factor(s: String, pos: Int) -> List[Int] {
     return eval_parse_num(s, i);
 }
 
-fn eval_term(s: String, pos: Int) -> List[Int] {
-    let first: List[Int] = eval_factor(s, pos);
+fn eval_term(s: String, pos: Int, depth: Int) -> List[Int] {
+    if depth > 128 { return [0, 1, 0]; }
+    let first: List[Int] = eval_factor(s, pos, depth);
     if list_get(first, 0) == 0 { return first; }
     let mut acc: Int = list_get(first, 1);
     let mut i: Int = eval_skip_ws(s, list_get(first, 2));
     let n: Int = bytes_len(s);
     while i < n && (byte_at(s, i) == 42 || byte_at(s, i) == 47 || byte_at(s, i) == 37) {
         let op: Int = byte_at(s, i);
-        let rhs: List[Int] = eval_factor(s, i + 1);
+        let rhs: List[Int] = eval_factor(s, i + 1, depth);
         if list_get(rhs, 0) == 0 { return rhs; }
         let rv: Int = list_get(rhs, 1);
         if (op == 47 || op == 37) && rv == 0 { return [0, 0, 0]; }
@@ -93,15 +95,16 @@ fn eval_term(s: String, pos: Int) -> List[Int] {
     return [1, acc, i];
 }
 
-fn eval_expr_at(s: String, pos: Int) -> List[Int] {
-    let first: List[Int] = eval_term(s, pos);
+fn eval_expr_at(s: String, pos: Int, depth: Int) -> List[Int] {
+    if depth > 128 { return [0, 1, 0]; }
+    let first: List[Int] = eval_term(s, pos, depth);
     if list_get(first, 0) == 0 { return first; }
     let mut acc: Int = list_get(first, 1);
     let mut i: Int = eval_skip_ws(s, list_get(first, 2));
     let n: Int = bytes_len(s);
     while i < n && (byte_at(s, i) == 43 || byte_at(s, i) == 45) {
         let op: Int = byte_at(s, i);
-        let rhs: List[Int] = eval_term(s, i + 1);
+        let rhs: List[Int] = eval_term(s, i + 1, depth);
         if list_get(rhs, 0) == 0 { return rhs; }
         let rv: Int = list_get(rhs, 1);
         if op == 43 { acc = acc + rv; }
@@ -113,8 +116,11 @@ fn eval_expr_at(s: String, pos: Int) -> List[Int] {
 
 pub fn frame_calc_eval(expr: String) -> Result[Int, String] {
     if str_trim(expr) == "" { return Err("empty expression"); }
-    let r: List[Int] = eval_expr_at(expr, 0);
-    if list_get(r, 0) == 0 { return Err("invalid expression or division by zero"); }
+    let r: List[Int] = eval_expr_at(expr, 0, 0);
+    if list_get(r, 0) == 0 {
+        if list_get(r, 1) == 1 { return Err("expression nesting depth exceeded"); }
+        return Err("invalid expression or division by zero");
+    }
     let end_i: Int = eval_skip_ws(expr, list_get(r, 2));
     if end_i != bytes_len(expr) { return Err("unexpected trailing tokens"); }
     return Ok(list_get(r, 1));
