@@ -10,7 +10,7 @@
 import "core/anchor.oo";
 
 pub fn ooda_frame_pkg_version() -> String {
-    return "0.10.3";
+    return "0.10.4";
 }
 
 pub fn ooda_frame_pkg_name() -> String {
